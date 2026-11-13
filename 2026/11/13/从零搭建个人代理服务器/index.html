@@ -1,0 +1,1642 @@
+<!DOCTYPE html><html lang="zh-CN" data-theme="light"><head><meta charset="UTF-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="viewport" content="width=device-width, initial-scale=1.0,viewport-fit=cover"><title>从零搭建个人代理服务器：Xray、VLESS、REALITY、XTLS Vision 与 Caddy 全链路实践 | QUANWEI</title><meta name="author" content="Quanwei"><meta name="copyright" content="Quanwei"><meta name="format-detection" content="telephone=no"><meta name="theme-color" content="#ffffff"><meta name="description" content="前言 基于 BandwagonHost VPS 与 Ubuntu 26.04 的一次完整实践记录。文中密钥、UUID、域名和示例 IP 均为占位符。  下面是我从零捣鼓一台代理服务器的完整过程。 一开始，我只希望实现一个简单的目标：  在美国购买一台 VPS，通过自己的服务器访问互联网，并让电脑和手机上的 Clash 客户端能够使用一个可以自动更新的订阅地址。  但实际操作中接触到了很多组件：">
+<meta property="og:type" content="article">
+<meta property="og:title" content="从零搭建个人代理服务器：Xray、VLESS、REALITY、XTLS Vision 与 Caddy 全链路实践">
+<meta property="og:url" content="http://tangquanwei.github.io/2026/11/13/%E4%BB%8E%E9%9B%B6%E6%90%AD%E5%BB%BA%E4%B8%AA%E4%BA%BA%E4%BB%A3%E7%90%86%E6%9C%8D%E5%8A%A1%E5%99%A8/index.html">
+<meta property="og:site_name" content="QUANWEI">
+<meta property="og:description" content="前言 基于 BandwagonHost VPS 与 Ubuntu 26.04 的一次完整实践记录。文中密钥、UUID、域名和示例 IP 均为占位符。  下面是我从零捣鼓一台代理服务器的完整过程。 一开始，我只希望实现一个简单的目标：  在美国购买一台 VPS，通过自己的服务器访问互联网，并让电脑和手机上的 Clash 客户端能够使用一个可以自动更新的订阅地址。  但实际操作中接触到了很多组件：">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:image" content="http://tangquanwei.github.io/2026/11/13/%E4%BB%8E%E9%9B%B6%E6%90%AD%E5%BB%BA%E4%B8%AA%E4%BA%BA%E4%BB%A3%E7%90%86%E6%9C%8D%E5%8A%A1%E5%99%A8/2026-11-13T06:30:54.696Z.png">
+<meta property="article:published_time" content="2026-11-13T06:30:00.000Z">
+<meta property="article:modified_time" content="2026-11-13T07:18:38.743Z">
+<meta property="article:author" content="Quanwei">
+<meta property="article:tag" content="Caddy">
+<meta property="article:tag" content="Clash">
+<meta property="article:tag" content="REALITY">
+<meta property="article:tag" content="Ubuntu">
+<meta property="article:tag" content="VLESS">
+<meta property="article:tag" content="Xray">
+<meta property="article:tag" content="网络">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="http://tangquanwei.github.io/2026/11/13/%E4%BB%8E%E9%9B%B6%E6%90%AD%E5%BB%BA%E4%B8%AA%E4%BA%BA%E4%BB%A3%E7%90%86%E6%9C%8D%E5%8A%A1%E5%99%A8/2026-11-13T06:30:54.696Z.png"><script type="application/ld+json">{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "从零搭建个人代理服务器：Xray、VLESS、REALITY、XTLS Vision 与 Caddy 全链路实践",
+  "url": "http://tangquanwei.github.io/2026/11/13/%E4%BB%8E%E9%9B%B6%E6%90%AD%E5%BB%BA%E4%B8%AA%E4%BA%BA%E4%BB%A3%E7%90%86%E6%9C%8D%E5%8A%A1%E5%99%A8/",
+  "image": "http://tangquanwei.github.io/2026/11/13/%E4%BB%8E%E9%9B%B6%E6%90%AD%E5%BB%BA%E4%B8%AA%E4%BA%BA%E4%BB%A3%E7%90%86%E6%9C%8D%E5%8A%A1%E5%99%A8/2026-11-13T06:30:54.696Z.png",
+  "datePublished": "2026-11-13T06:30:00.000Z",
+  "dateModified": "2026-11-13T07:18:38.743Z",
+  "author": [
+    {
+      "@type": "Person",
+      "name": "Quanwei",
+      "url": "http://tangquanwei.github.io"
+    }
+  ]
+}</script><link rel="shortcut icon" href="/images/favico32x32.ico"><link rel="canonical" href="http://tangquanwei.github.io/2026/11/13/%E4%BB%8E%E9%9B%B6%E6%90%AD%E5%BB%BA%E4%B8%AA%E4%BA%BA%E4%BB%A3%E7%90%86%E6%9C%8D%E5%8A%A1%E5%99%A8/index.html"><link rel="preconnect" href="//cdn.jsdelivr.net"/><link rel="preconnect" href="//busuanzi.ibruce.info"/><link rel="stylesheet" href="/css/index.css"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free/css/all.min.css"><script>
+    (() => {
+      
+    const saveToLocal = {
+      set: (key, value, ttl) => {
+        if (!ttl) return
+        const expiry = Date.now() + ttl * 86400000
+        localStorage.setItem(key, JSON.stringify({ value, expiry }))
+      },
+      get: key => {
+        const itemStr = localStorage.getItem(key)
+        if (!itemStr) return undefined
+        const { value, expiry } = JSON.parse(itemStr)
+        if (Date.now() > expiry) {
+          localStorage.removeItem(key)
+          return undefined
+        }
+        return value
+      }
+    }
+
+    window.btf = {
+      saveToLocal,
+      getScript: (url, attr = {}) => new Promise((resolve, reject) => {
+        const script = document.createElement('script')
+        script.src = url
+        script.async = true
+        Object.entries(attr).forEach(([key, val]) => script.setAttribute(key, val))
+        script.onload = script.onreadystatechange = () => {
+          if (!script.readyState || /loaded|complete/.test(script.readyState)) resolve()
+        }
+        script.onerror = reject
+        document.head.appendChild(script)
+      }),
+      getCSS: (url, id) => new Promise((resolve, reject) => {
+        const link = document.createElement('link')
+        link.rel = 'stylesheet'
+        link.href = url
+        if (id) link.id = id
+        link.onload = link.onreadystatechange = () => {
+          if (!link.readyState || /loaded|complete/.test(link.readyState)) resolve()
+        }
+        link.onerror = reject
+        document.head.appendChild(link)
+      }),
+      addGlobalFn: (key, fn, name = false, parent = window) => {
+        if (!false && key.startsWith('pjax')) return
+        const globalFn = parent.globalFn || {}
+        globalFn[key] = globalFn[key] || {}
+        globalFn[key][name || Object.keys(globalFn[key]).length] = fn
+        parent.globalFn = globalFn
+      }
+    }
+  
+      
+      const activateDarkMode = () => {
+        document.documentElement.setAttribute('data-theme', 'dark')
+        if (document.querySelector('meta[name="theme-color"]') !== null) {
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0d0d0d')
+        }
+      }
+      const activateLightMode = () => {
+        document.documentElement.setAttribute('data-theme', 'light')
+        if (document.querySelector('meta[name="theme-color"]') !== null) {
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#ffffff')
+        }
+      }
+
+      btf.activateDarkMode = activateDarkMode
+      btf.activateLightMode = activateLightMode
+
+      const theme = saveToLocal.get('theme')
+    
+          theme === 'dark' ? activateDarkMode() : theme === 'light' ? activateLightMode() : null
+        
+      
+      const asideStatus = saveToLocal.get('aside-status')
+      if (asideStatus !== undefined) {
+        document.documentElement.classList.toggle('hide-aside', asideStatus === 'hide')
+      }
+    
+      
+    const detectApple = () => {
+      if (/iPad|iPhone|iPod|Macintosh/.test(navigator.userAgent)) {
+        document.documentElement.classList.add('apple')
+      }
+    }
+    detectApple()
+  
+    })()
+  </script><script>const GLOBAL_CONFIG = {
+  root: '/',
+  algolia: undefined,
+  localSearch: undefined,
+  translate: undefined,
+  highlight: {"plugin":"highlight.js","highlightCopy":true,"highlightLang":true,"highlightHeightLimit":false,"highlightFullpage":false,"highlightMacStyle":false},
+  copy: {
+    success: '复制成功',
+    error: '复制失败',
+    noSupport: '浏览器不支持'
+  },
+  relativeDate: {
+    homepage: false,
+    post: false
+  },
+  runtime: '',
+  dateSuffix: {
+    just: '刚刚',
+    min: '分钟前',
+    hour: '小时前',
+    day: '天前',
+    month: '个月前'
+  },
+  copyright: undefined,
+  lightbox: 'null',
+  Snackbar: undefined,
+  infinitegrid: {
+    js: 'https://cdn.jsdelivr.net/npm/@egjs/infinitegrid/dist/infinitegrid.min.js',
+    buttonText: '加载更多'
+  },
+  isPhotoFigcaption: false,
+  islazyloadPlugin: false,
+  isAnchor: false,
+  percent: {
+    toc: true,
+    rightside: false,
+  },
+  autoDarkmode: false
+}</script><script id="config-diff">var GLOBAL_CONFIG_SITE = {
+  title: '从零搭建个人代理服务器：Xray、VLESS、REALITY、XTLS Vision 与 Caddy 全链路实践',
+  isHighlightShrink: false,
+  isToc: true,
+  pageType: 'post'
+}</script><!-- hexo injector head_end start -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.12.0/dist/katex.min.css">
+
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/hexo-math@4.0.0/dist/style.css">
+<!-- hexo injector head_end end --><meta name="generator" content="Hexo 8.1.2"></head><body><div id="sidebar"><div id="menu-mask"></div><div id="sidebar-menus"><div class="avatar-img text-center"><img src="/images/maomi.png" onerror="this.onerror=null;this.src='/img/friend_404.gif'" alt="avatar"/></div><div class="site-data text-center"><a href="/archives/"><div class="headline">文章</div><div class="length-num">104</div></a><a href="/tags/"><div class="headline">标签</div><div class="length-num">71</div></a><a href="/categories/"><div class="headline">分类</div><div class="length-num">0</div></a></div><div class="menus_items"><div class="menus_item"><a class="site-page" href="/"><i class="fa-fw fas fa-home"></i><span> Home</span></a></div><div class="menus_item"><a class="site-page" href="/archives/"><i class="fa-fw fas fa-archive"></i><span> Archives</span></a></div><div class="menus_item"><a class="site-page" href="/tags/"><i class="fa-fw fas fa-tags"></i><span> Tags</span></a></div><div class="menus_item"><a class="site-page" href="/link/"><i class="fa-fw fas fa-link"></i><span> Link</span></a></div><div class="menus_item"><a class="site-page" href="/about/"><i class="fa-fw fas fa-heart"></i><span> About</span></a></div></div></div></div><div class="post" id="body-wrap"><header class="post-bg" id="page-header" style="background-image: url(/2026/11/13/%E4%BB%8E%E9%9B%B6%E6%90%AD%E5%BB%BA%E4%B8%AA%E4%BA%BA%E4%BB%A3%E7%90%86%E6%9C%8D%E5%8A%A1%E5%99%A8/2026-11-13T06:30:54.696Z.png);"><nav id="nav"><span id="blog-info"><a class="nav-site-title" href="/"><span class="site-name">QUANWEI</span></a><a class="nav-page-title" href="/"><span class="site-name">从零搭建个人代理服务器：Xray、VLESS、REALITY、XTLS Vision 与 Caddy 全链路实践</span><span class="site-name"><i class="fa-solid fa-circle-arrow-left"></i><span>  返回首页</span></span></a></span><div id="menus"><div class="menus_items"><div class="menus_item"><a class="site-page" href="/"><i class="fa-fw fas fa-home"></i><span> Home</span></a></div><div class="menus_item"><a class="site-page" href="/archives/"><i class="fa-fw fas fa-archive"></i><span> Archives</span></a></div><div class="menus_item"><a class="site-page" href="/tags/"><i class="fa-fw fas fa-tags"></i><span> Tags</span></a></div><div class="menus_item"><a class="site-page" href="/link/"><i class="fa-fw fas fa-link"></i><span> Link</span></a></div><div class="menus_item"><a class="site-page" href="/about/"><i class="fa-fw fas fa-heart"></i><span> About</span></a></div></div><div id="toggle-menu"><span class="site-page"><i class="fas fa-bars fa-fw"></i></span></div></div></nav><div id="post-info"><h1 class="post-title">从零搭建个人代理服务器：Xray、VLESS、REALITY、XTLS Vision 与 Caddy 全链路实践</h1><div id="post-meta"><div class="meta-firstline"><span class="post-meta-date"><i class="far fa-calendar-alt fa-fw post-meta-icon"></i><span class="post-meta-label">发表于</span><time class="post-meta-date-created" datetime="2026-11-13T06:30:00.000Z" title="发表于 2026-11-13 14:30:00">2026-11-13</time><span class="post-meta-separator">|</span><i class="fas fa-history fa-fw post-meta-icon"></i><span class="post-meta-label">更新于</span><time class="post-meta-date-updated" datetime="2026-11-13T07:18:38.743Z" title="更新于 2026-11-13 15:18:38">2026-11-13</time></span></div><div class="meta-secondline"><span class="post-meta-separator">|</span><span class="post-meta-pv-cv" id="" data-flag-title=""><i class="far fa-eye fa-fw post-meta-icon"></i><span class="post-meta-label">浏览量:</span><span id="busuanzi_value_page_pv"><i class="fa-solid fa-spinner fa-spin"></i></span></span></div></div></div></header><main class="layout" id="content-inner"><div id="post"><article class="container post-content" id="article-container"><h2 id="前言"><a href="#前言" class="headerlink" title="前言"></a>前言</h2><blockquote>
+<p>基于 BandwagonHost VPS 与 Ubuntu 26.04 的一次完整实践记录。文中密钥、UUID、域名和示例 IP 均为占位符。</p>
+</blockquote>
+<p>下面是我从零捣鼓一台代理服务器的完整过程。</p>
+<p>一开始，我只希望实现一个简单的目标：</p>
+<blockquote>
+<p>在美国购买一台 VPS，通过自己的服务器访问互联网，并让电脑和手机上的 Clash 客户端能够使用一个可以自动更新的订阅地址。</p>
+</blockquote>
+<p>但实际操作中接触到了很多组件：</p>
+<ul>
+<li>BandwagonHost、KVM、KiwiVM、Ubuntu、GRUB</li>
+<li>SSH、TCP、Linux 防火墙、iptables、UFW</li>
+<li>Xray、VLESS、REALITY、X25519、XTLS Vision</li>
+<li>Clash、Mihomo、Clash Verge Rev</li>
+<li>Caddy、HTTP、HTTPS、TLS、ACME、Let’s Encrypt</li>
+<li>DNS、sslip.io、订阅 URL、YAML</li>
+</ul>
+<p>这些名词经常挤在同一篇教程里，但很少有人讲清楚它们为什么非得凑在一起用，各自又管哪一段。</p>
+<p>所以下面我先从一次真实请求走起，把这几层拆开看，最后再复盘我踩过的坑，给你一套遇到问题时的排查顺序。</p>
+<hr>
+<span id="more"></span>
+
+<h2 id="一、部署环境与目标"><a href="#一、部署环境与目标" class="headerlink" title="一、部署环境与目标"></a>一、部署环境与目标</h2><h3 id="1-1-服务器环境"><a href="#1-1-服务器环境" class="headerlink" title="1.1 服务器环境"></a>1.1 服务器环境</h3><p>本次使用的是搬瓦工 BandwagonHost 的一台 KVM VPS。</p>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>配置</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>服务商</td>
+<td>BandwagonHost（搬瓦工）</td>
+</tr>
+<tr>
+<td>套餐</td>
+<td>40G KVM - PROMO</td>
+</tr>
+<tr>
+<td>机房</td>
+<td>Los Angeles DC2（USCA_2）</td>
+</tr>
+<tr>
+<td>操作系统</td>
+<td>Ubuntu 26.04.1 LTS</td>
+</tr>
+<tr>
+<td>Linux 内核</td>
+<td>7.0.0-15-generic</td>
+</tr>
+<tr>
+<td>CPU 架构</td>
+<td>x86_64</td>
+</tr>
+<tr>
+<td>代理核心</td>
+<td>Xray 26.11.9</td>
+</tr>
+<tr>
+<td>代理协议</td>
+<td>VLESS + REALITY</td>
+</tr>
+<tr>
+<td>流控</td>
+<td>XTLS Vision</td>
+</tr>
+<tr>
+<td>客户端</td>
+<td>Xray 客户端 &#x2F; Mihomo</td>
+</tr>
+<tr>
+<td>订阅服务器</td>
+<td>Caddy</td>
+</tr>
+<tr>
+<td>订阅格式</td>
+<td>YAML</td>
+</tr>
+<tr>
+<td>代理监听端口</td>
+<td>TCP 443</td>
+</tr>
+<tr>
+<td>订阅监听端口</td>
+<td>TCP 8443</td>
+</tr>
+</tbody></table>
+<p>买 VPS 到手的就是一台美国机房的空服务器，里面没有什么代理服务。该装什么、怎么配、开哪个端口，全是你自己的事。</p>
+<h3 id="1-2-目标架构"><a href="#1-2-目标架构" class="headerlink" title="1.2 目标架构"></a>1.2 目标架构</h3><p>整套东西是两条互不相干的通路。</p>
+<p><strong>第一条：代理数据通路。</strong></p>
+<div class="mermaid-wrap"><pre class="mermaid-src" data-config="{}" hidden>
+    %%{init: {&quot;flowchart&quot;: {&quot;rankSpacing&quot;: 34, &quot;nodeSpacing&quot;: 26, &quot;padding&quot;: 8, &quot;wrappingWidth&quot;: 380}}}%%
+flowchart TD
+    A[本地电脑] --&gt; B[代理客户端]
+    B --&gt;|&quot;VLESS + REALITY · TCP 443&quot;| C[美国 VPS]
+    C --&gt; D[Xray Server]
+    D --&gt;|&quot;普通互联网连接&quot;| E[&quot;Google &#x2F; GitHub &#x2F; 其他网站&quot;]
+  </pre></div>
+
+<p><strong>第二条：订阅配置分发通路。</strong></p>
+<div class="mermaid-wrap"><pre class="mermaid-src" data-config="{}" hidden>
+    %%{init: {&quot;flowchart&quot;: {&quot;rankSpacing&quot;: 34, &quot;nodeSpacing&quot;: 26, &quot;padding&quot;: 8, &quot;wrappingWidth&quot;: 380}}}%%
+flowchart TD
+    A[Clash Verge Rev] --&gt;|&quot;HTTPS GET · TCP 8443&quot;| B[美国 VPS]
+    B --&gt; C[Caddy Web Server]
+    C --&gt;|&quot;读取文件&quot;| D[subscription.yaml]
+    D --&gt; E[返回代理节点配置]
+  </pre></div>
+
+<p>两条路干的活完全不同：第一条是真正搬流量的，第二条只是告诉客户端第一条该怎么连。</p>
+<p><strong>发配置和跑流量是两码事。</strong> 这条线一画，后面几乎所有故障你都能立刻判断出是订阅没发出去，还是数据通路不通。</p>
+<h2 id="二、从浏览器到-Google：一次请求的完整生命周期"><a href="#二、从浏览器到-Google：一次请求的完整生命周期" class="headerlink" title="二、从浏览器到 Google：一次请求的完整生命周期"></a>二、从浏览器到 Google：一次请求的完整生命周期</h2><p>概念背得再熟，不如跟着一次真实请求走一遍。</p>
+<p>假设你现在打开浏览器，敲进去：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">https://www.google.com</span><br></pre></td></tr></table></figure>
+
+<h3 id="2-1-不使用代理"><a href="#2-1-不使用代理" class="headerlink" title="2.1 不使用代理"></a>2.1 不使用代理</h3><p>不挂代理的时候，链路长这样：</p>
+<pre><code class="language-text">Browser
+   │
+   ├─ DNS 查询
+   │
+   ├─ 获取 Google IP
+   │
+   ├─ 建立 TCP 连接
+   │
+   ├─ 完成 TLS 握手
+   │
+   ▼
+Google Server
+</code></pre>
+<p>这几步是浏览器替你干的：</p>
+<ol>
+<li>把域名解析成 IP 地址。</li>
+<li>与目标 IP 建立 TCP 连接。</li>
+<li>如果是 HTTPS，再进行 TLS 握手。</li>
+<li>使用 HTTP 发送请求。</li>
+<li>接收响应并渲染网页。</li>
+</ol>
+<p>中间经手了三个协议：</p>
+<table>
+<thead>
+<tr>
+<th>协议</th>
+<th>负责什么</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>TCP</td>
+<td>可靠地传输字节流</td>
+</tr>
+<tr>
+<td>TLS</td>
+<td>建立加密通信并验证身份</td>
+</tr>
+<tr>
+<td>HTTP</td>
+<td>定义网页请求和响应的格式</td>
+</tr>
+</tbody></table>
+<p>TCP 只管把字节可靠地送到，它不知道什么叫网页；TLS 只管加密和验证身份，它不管你要访问哪个站；HTTP 只管请求和响应的格式，它不管路由。</p>
+<p>三个协议各管一段，谁都不越界。</p>
+<h3 id="2-2-使用-Xray-代理"><a href="#2-2-使用-Xray-代理" class="headerlink" title="2.2 使用 Xray 代理"></a>2.2 使用 Xray 代理</h3><p>挂上代理，链路就变了。</p>
+<div class="mermaid-wrap"><pre class="mermaid-src" data-config="{}" hidden>
+    %%{init: {&quot;flowchart&quot;: {&quot;rankSpacing&quot;: 34, &quot;nodeSpacing&quot;: 26, &quot;padding&quot;: 8, &quot;wrappingWidth&quot;: 380}}}%%
+flowchart TD
+    A[Browser] --&gt; B[Local Proxy]
+    B --&gt;|&quot;封装目标地址和原始连接数据&quot;| C[VLESS]
+    C --&gt;|&quot;REALITY 保护传输&quot;| D[Encrypted Connection]
+    D --&gt; E[&quot;Xray Server（美国）&quot;]
+    E --&gt;|&quot;解析目标地址&quot;| F[Google Server]
+  </pre></div>
+
+<p>变化只有一处：</p>
+<p><strong>要连 Google 的是浏览器，真正伸出去连的却是美国那台机器。</strong></p>
+<p>例如浏览器原本希望连接：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">www.google.com:443</span><br></pre></td></tr></table></figure>
+
+<p>代理客户端会把目标信息封装到 VLESS 请求中，通过 REALITY 保护的连接发送给 VPS。</p>
+<p>VPS 上的 Xray 接收到请求后：</p>
+<ol>
+<li>验证客户端是否有权限连接。</li>
+<li>解码 VLESS 请求。</li>
+<li>获得目标地址 <code>www.google.com:443</code>。</li>
+<li>使用自己的网络建立到 Google 的连接。</li>
+<li>在客户端与 Google 之间双向转发数据。</li>
+</ol>
+<p>Google 看到的连接来源是美国 VPS。</p>
+<p>VPS 看不见你和 Google 说了什么。浏览器到 Google 的端到端 TLS 一直都在，它只是把密文原样转过去。</p>
+<p>所以链路上同时有两层加密，而且目的完全不同：</p>
+<pre><code class="language-text">浏览器 ←──── 网站 HTTPS ────→ Google
+   │                             ▲
+   └── REALITY 保护到 VPS ──→ Xray ┘
+</code></pre>
+<p>外层 REALITY 保护本机到 VPS 的代理传输，内层网站 HTTPS 保护浏览器和目标网站之间的应用数据。</p>
+<h2 id="三、Xray-究竟是什么？"><a href="#三、Xray-究竟是什么？" class="headerlink" title="三、Xray 究竟是什么？"></a>三、Xray 究竟是什么？</h2><h3 id="3-1-三个名字，三样东西"><a href="#3-1-三个名字，三样东西" class="headerlink" title="3.1 三个名字，三样东西"></a>3.1 三个名字，三样东西</h3><p>Xray、VLESS、REALITY 经常被混着讲，它们压根不是一类东西：</p>
+<p><strong>Xray 是软件，VLESS 是代理协议，REALITY 是传输安全机制。</strong></p>
+<p>Xray-core 就是一个可编程的转发器，流量进去、拐个弯、出来，中间三个环节：</p>
+<pre><code class="language-text">Inbound
+   │
+   ▼
+Routing
+   │
+   ▼
+Outbound
+</code></pre>
+<p>翻成大白话：</p>
+<ul>
+<li>Inbound：流量从哪里进入 Xray。</li>
+<li>Routing：流量怎么处理、往哪转。</li>
+<li>Outbound：流量最终从哪里出去。</li>
+</ul>
+<p>例如：</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;inbounds&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span></span><br><span class="line">    <span class="punctuation">&#123;</span></span><br><span class="line">      <span class="attr">&quot;port&quot;</span><span class="punctuation">:</span> <span class="number">443</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;protocol&quot;</span><span class="punctuation">:</span> <span class="string">&quot;vless&quot;</span></span><br><span class="line">    <span class="punctuation">&#125;</span></span><br><span class="line">  <span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;outbounds&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span></span><br><span class="line">    <span class="punctuation">&#123;</span></span><br><span class="line">      <span class="attr">&quot;protocol&quot;</span><span class="punctuation">:</span> <span class="string">&quot;freedom&quot;</span></span><br><span class="line">    <span class="punctuation">&#125;</span></span><br><span class="line">  <span class="punctuation">]</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>别拿这段去部署，它不是能直接跑的配置。它想说的只有一句：</p>
+<p>监听 TCP 443，接收 VLESS 请求，再通过 <code>freedom</code> 出站直接连接目标网站。</p>
+<p>需要的话，你还能在 Routing 那层塞规则，比如把某些请求丢给另一台服务器。</p>
+<h3 id="3-2-Xray-与传统-HTTP-代理有什么区别？"><a href="#3-2-Xray-与传统-HTTP-代理有什么区别？" class="headerlink" title="3.2 Xray 与传统 HTTP 代理有什么区别？"></a>3.2 Xray 与传统 HTTP 代理有什么区别？</h3><p>老式 HTTP 代理靠 <code>CONNECT</code> 建隧道，就一行请求：</p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">CONNECT</span> <span class="string">www.google.com:443</span> <span class="meta">HTTP/1.1</span></span><br><span class="line"><span class="attribute">Host</span><span class="punctuation">: </span>www.google.com:443</span><br></pre></td></tr></table></figure>
+
+<p>代理服务器收到请求后，建立对应的 TCP 连接，然后转发字节流。</p>
+<p>SOCKS5 也是类似思路，只不过它使用自己的二进制协议，支持不同的地址类型，并可以转发 UDP。</p>
+<p>Xray 干的事没变：</p>
+<p><strong>客户端告诉服务器需要连接哪个目标，服务器负责建立连接并转发流量。</strong></p>
+<p>它只是把协议、加密方式和路由拆成了可以自由搭配的三样东西。比如：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">SOCKS5 + TCP</span><br><span class="line">VLESS + REALITY + TCP</span><br><span class="line">VLESS + TLS + WebSocket</span><br><span class="line">VLESS + XHTTP</span><br></pre></td></tr></table></figure>
+
+<p>不同组合适应的网络环境不一样，客户端支持程度也不一样。换一套未必更快，得看你当地的链路到底卡在哪。</p>
+<h2 id="四、VLESS：轻量代理协议"><a href="#四、VLESS：轻量代理协议" class="headerlink" title="四、VLESS：轻量代理协议"></a>四、VLESS：轻量代理协议</h2><h3 id="4-1-为什么需要-VLESS？"><a href="#4-1-为什么需要-VLESS？" class="headerlink" title="4.1 为什么需要 VLESS？"></a>4.1 为什么需要 VLESS？</h3><p>假设你和 VPS 之间那条加密 TCP 已经建好了，接下来你要访问：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">www.google.com:443</span><br></pre></td></tr></table></figure>
+
+<p>那 VPS 怎么知道你要的是 Google，不是 GitHub？总得有个东西把这些信息带过去：</p>
+<ul>
+<li>客户端身份</li>
+<li>目标地址</li>
+<li>目标端口</li>
+<li>传输的数据类型</li>
+</ul>
+<p>VLESS 就干这一件事。</p>
+<h3 id="4-2-VLESS-的核心结构"><a href="#4-2-VLESS-的核心结构" class="headerlink" title="4.2 VLESS 的核心结构"></a>4.2 VLESS 的核心结构</h3><p>把一次 VLESS 请求拆开，字段按这个顺序排：</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>长度</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>版本信息</td>
+<td>1 字节</td>
+<td>协议版本</td>
+</tr>
+<tr>
+<td>UUID &#x2F; 客户端身份</td>
+<td>16 字节</td>
+<td>服务端拿允许列表对照，对不上就断</td>
+</tr>
+<tr>
+<td>扩展信息</td>
+<td>1 字节长度 + 内容</td>
+<td>可选，不填时长度为 0</td>
+</tr>
+<tr>
+<td>请求命令</td>
+<td>1 字节</td>
+<td>要干什么：TCP、UDP 还是 mux</td>
+</tr>
+<tr>
+<td>目标地址和端口</td>
+<td>1 + 2 + N</td>
+<td>地址类型 1 字节，端口 2 字节，地址 N 字节</td>
+</tr>
+<tr>
+<td>实际数据</td>
+<td>剩余字节</td>
+<td>后面跟着的载荷</td>
+</tr>
+</tbody></table>
+<p>扩展信息是唯一变长的一段，其余字段长度固定。</p>
+<p>VLESS 是轻量的无状态协议，不依赖客户端和服务端系统时钟保持同步。</p>
+<p>传统 VLESS 使用 UUID 标识用户。</p>
+<p>例如：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">UUID = 123e4567-e89b-42d3-a456-426614174000</span><br></pre></td></tr></table></figure>
+
+<p>服务端手里拿着一份允许连接的 UUID 清单。对不上，连接就建不起来。</p>
+<h3 id="4-3-UUID-是密码吗？"><a href="#4-3-UUID-是密码吗？" class="headerlink" title="4.3 UUID 是密码吗？"></a>4.3 UUID 是密码吗？</h3><p>日常用起来，UUID 就相当于半个密码。</p>
+<p>但它本身不负责加密。</p>
+<p>传统 VLESS 配置里会写：</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">&quot;decryption&quot;</span><span class="punctuation">:</span> <span class="string">&quot;none&quot;</span></span><br></pre></td></tr></table></figure>
+
+<p><code>none</code> 的意思是 VLESS 自己不做加密。整条连接照样是加密的，外面那层 REALITY 撑着。</p>
+<p>再补一句，新版 VLESS 也支持可选的协议级加密，别以为哪个版本都只能裸跑。</p>
+<h2 id="五、REALITY：为什么代理连接需要伪装？"><a href="#五、REALITY：为什么代理连接需要伪装？" class="headerlink" title="五、REALITY：为什么代理连接需要伪装？"></a>五、REALITY：为什么代理连接需要伪装？</h2><p>整套东西里最值得掰开看的就是 REALITY，我在这上面耗的理解时间也最多。</p>
+<h3 id="5-1-TLS-握手为什么可能暴露代理特征？"><a href="#5-1-TLS-握手为什么可能暴露代理特征？" class="headerlink" title="5.1 TLS 握手为什么可能暴露代理特征？"></a>5.1 TLS 握手为什么可能暴露代理特征？</h3><p>普通 HTTPS 一上来就是握手，TLS 1.3 大致这样：</p>
+<div class="mermaid-wrap"><pre class="mermaid-src" data-config="{}" hidden>
+    %%{init: {&quot;sequence&quot;: {&quot;mirrorActors&quot;: false, &quot;useMaxWidth&quot;: false}}}%%
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    C-&gt;&gt;S: ClientHello
+    S-&gt;&gt;C: ServerHello
+    S-&gt;&gt;C: EncryptedExtensions
+    S-&gt;&gt;C: Certificate
+    S-&gt;&gt;C: CertificateVerify
+    S-&gt;&gt;C: Finished
+    C-&gt;&gt;S: Finished
+    C--&gt;&gt;S: Encrypted Data（此后全部加密）
+  </pre></div>
+
+<p>真实握手可能还包括 HelloRetryRequest 等分支。</p>
+<p>网络观察者通常无法读取后续加密的应用数据，但仍可能观察到部分握手信息，例如：</p>
+<ul>
+<li>目的 IP 与端口</li>
+<li>ClientHello 特征</li>
+<li>TLS 版本与密码套件</li>
+<li>扩展字段及排列顺序</li>
+<li>未使用 ECH 时的 SNI</li>
+<li>流量包长度、时间和连接行为</li>
+</ul>
+<p>一个代理协议如果握手格式太特殊，特征就堂而皇之留在那儿了，想不被认出来挺难。</p>
+<h3 id="5-2-REALITY-的设计思路"><a href="#5-2-REALITY-的设计思路" class="headerlink" title="5.2 REALITY 的设计思路"></a>5.2 REALITY 的设计思路</h3><p>REALITY 对 TLS 进行了修改，利用目标网站的握手外观与行为进行伪装，并使用自己的认证机制来建立受保护的代理连接。</p>
+<p>假设配置：</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;security&quot;</span><span class="punctuation">:</span> <span class="string">&quot;reality&quot;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;realitySettings&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">    <span class="attr">&quot;target&quot;</span><span class="punctuation">:</span> <span class="string">&quot;www.example.com:443&quot;</span><span class="punctuation">,</span></span><br><span class="line">    <span class="attr">&quot;serverNames&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="string">&quot;www.example.com&quot;</span><span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line">    <span class="attr">&quot;privateKey&quot;</span><span class="punctuation">:</span> <span class="string">&quot;SERVER_PRIVATE_KEY&quot;</span><span class="punctuation">,</span></span><br><span class="line">    <span class="attr">&quot;shortIds&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span><span class="string">&quot;0123456789abcdef&quot;</span><span class="punctuation">]</span></span><br><span class="line">  <span class="punctuation">&#125;</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p>先分三个容易混的地址：</p>
+<p><strong>真实连接目标：</strong></p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">VPS_IP:443</span><br></pre></td></tr></table></figure>
+
+<p><strong>TLS 握手中携带的服务器名称：</strong></p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">www.example.com</span><br></pre></td></tr></table></figure>
+
+<p><strong>服务端配置的回退目标：</strong></p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">www.example.com:443</span><br></pre></td></tr></table></figure>
+
+<p>你实际连的一直是 VPS。那个伪装目标只是借它的握手样子用一下，流量不往它那儿转。</p>
+<p>REALITY 最大的误会就出在这儿。</p>
+<h3 id="5-3-REALITY-的认证机制"><a href="#5-3-REALITY-的认证机制" class="headerlink" title="5.3 REALITY 的认证机制"></a>5.3 REALITY 的认证机制</h3><p>光有 UUID 还不够，REALITY 还要这几个参数：</p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>privateKey</code></td>
+<td>服务端私钥</td>
+</tr>
+<tr>
+<td><code>publicKey</code> &#x2F; <code>password</code></td>
+<td>客户端用于认证服务端的公钥信息</td>
+</tr>
+<tr>
+<td><code>shortId</code></td>
+<td>参与 REALITY 客户端识别与握手匹配</td>
+</tr>
+<tr>
+<td><code>serverName</code></td>
+<td>TLS 握手使用的服务器名称</td>
+</tr>
+<tr>
+<td><code>target</code></td>
+<td>服务端配置的目标站点</td>
+</tr>
+<tr>
+<td><code>fingerprint</code></td>
+<td>模拟特定客户端的 TLS 握手特征</td>
+</tr>
+</tbody></table>
+<p>服务端通过私钥进行握手相关的密码学操作，客户端使用对应的公钥信息进行认证。</p>
+<p>所以客户端那边除了 UUID，还得把这几个参数抄对。</p>
+<p>在我的实际部署中，执行：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">xray x25519</span><br></pre></td></tr></table></figure>
+
+<p>生成的输出包含：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">PrivateKey: ...</span><br><span class="line">Password (PublicKey): ...</span><br><span class="line">Hash32: ...</span><br></pre></td></tr></table></figure>
+
+<p>抄的时候看仔细：服务端填 <code>PrivateKey</code>，客户端填 <code>Password (PublicKey)</code> 那一行。抄反了握手就过不去。</p>
+<p>我第一次跑自动化脚本就栽在这儿：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">RuntimeError: 无法提取 REALITY 公钥</span><br></pre></td></tr></table></figure>
+
+<p>密钥生成得没错，是我的脚本只认旧字段：</p>
+<figure class="highlight python"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">keys.get(<span class="string">&quot;password&quot;</span>)</span><br><span class="line">keys.get(<span class="string">&quot;publickey&quot;</span>)</span><br></pre></td></tr></table></figure>
+
+<p>新版打出来的是：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">Password (PublicKey)</span><br></pre></td></tr></table></figure>
+
+<p>所以脚本得能跟着输出字段一起演进。默认标签永远不变，迟早崩一次。</p>
+<p>这也是个挺典型的工程教训：<strong>人能看懂的 CLI 输出，机器拿来解析全靠运气。</strong></p>
+<h3 id="5-4-为什么-REALITY-不保证绝对隐蔽？"><a href="#5-4-为什么-REALITY-不保证绝对隐蔽？" class="headerlink" title="5.4 为什么 REALITY 不保证绝对隐蔽？"></a>5.4 为什么 REALITY 不保证绝对隐蔽？</h3><p>REALITY 主要改善 TLS 握手特征和认证行为。</p>
+<p>不过有些元数据它藏不住，比如：</p>
+<pre><code class="language-text">用户 IP
+   │
+   ▼
+美国 VPS IP:443
+</code></pre>
+<p>再往下还能分析：</p>
+<ul>
+<li>连接持续时间</li>
+<li>上下行数据量</li>
+<li>数据包大小分布</li>
+<li>网络行为与普通网站流量的差异</li>
+</ul>
+<p>所以 REALITY 给你的是传输保护和特征伪装，离完全匿名还差得远。</p>
+<h2 id="六、XTLS-Vision：优化代理传输效率"><a href="#六、XTLS-Vision：优化代理传输效率" class="headerlink" title="六、XTLS Vision：优化代理传输效率"></a>六、XTLS Vision：优化代理传输效率</h2><h3 id="6-1-为什么还需要-Vision？"><a href="#6-1-为什么还需要-Vision？" class="headerlink" title="6.1 为什么还需要 Vision？"></a>6.1 为什么还需要 Vision？</h3><p>设想一下这个场景：</p>
+<p>浏览器正在通过 HTTPS 下载文件。</p>
+<p>浏览器和网站之间的数据已经通过 TLS 加密。</p>
+<p>如果代理在外面又把这套 TLS 数据处理一遍，CPU、内存复制、缓冲就得多付一份代价。</p>
+<p>画成图是这么个意思：</p>
+<pre><code class="language-text">HTTPS Application Data
+        │
+        ▼
+Proxy Encryption / Framing
+        │
+        ▼
+TCP Transport
+</code></pre>
+<p>这条路径未必慢得离谱，只是多绕几道手，确实还有优化的余地。</p>
+<h3 id="6-2-XTLS-Vision-的设计"><a href="#6-2-XTLS-Vision-的设计" class="headerlink" title="6.2 XTLS Vision 的设计"></a>6.2 XTLS Vision 的设计</h3><p>XTLS Vision 是 Xray 中的一种流控模式：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">xtls-rprx-vision</span><br></pre></td></tr></table></figure>
+
+<p>它利用内部 TLS 流量的特点，优化转发路径，在满足条件时减少不必要的数据处理，并可利用 splice 等机制改善传输性能。</p>
+<p>Linux 的 <code>splice</code> 是一种在内核空间传递数据的机制。</p>
+<p>传统路径大致是：</p>
+<pre><code class="language-text">Socket
+  │
+  ▼
+Kernel Buffer
+  │
+  ▼
+User Space
+  │
+  ▼
+Kernel Buffer
+  │
+  ▼
+Socket
+</code></pre>
+<p>走 splice 就少了来回搬运：</p>
+<pre><code class="language-text">Socket
+  │
+  ▼
+Kernel-side Data Transfer
+  │
+  ▼
+Socket
+</code></pre>
+<p>Vision 也做不到全程零拷贝，TLS 该加的保护一点没减。</p>
+<p>具体收益取决于协议组合、操作系统、流量类型和实际网络情况。</p>
+<p>对于我使用的洛杉矶普通 KVM VPS，线路拥塞、延迟和丢包可能比 Vision 的 CPU 优化更影响实际速度。</p>
+<p><strong>Vision 能省的是机器处理的开销，国际线路堵成什么样它管不了。</strong></p>
+<h2 id="七、客户端：Clash、Mihomo-和-Clash-Verge-Rev-的关系"><a href="#七、客户端：Clash、Mihomo-和-Clash-Verge-Rev-的关系" class="headerlink" title="七、客户端：Clash、Mihomo 和 Clash Verge Rev 的关系"></a>七、客户端：Clash、Mihomo 和 Clash Verge Rev 的关系</h2><h3 id="7-1-三个名字分别是什么？"><a href="#7-1-三个名字分别是什么？" class="headerlink" title="7.1 三个名字分别是什么？"></a>7.1 三个名字分别是什么？</h3><p>这三个名字也是被混得最凶的一组。</p>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>实际作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Clash</td>
+<td>早期的代理核心与相关生态</td>
+</tr>
+<tr>
+<td>Mihomo</td>
+<td>延续并扩展 Clash 生态的代理核心</td>
+</tr>
+<tr>
+<td>Clash Verge Rev</td>
+<td>提供图形界面的桌面客户端，使用 Mihomo 核心</td>
+</tr>
+</tbody></table>
+<p>Clash Verge Rev 主要提供：</p>
+<ul>
+<li>订阅管理</li>
+<li>节点选择</li>
+<li>代理规则</li>
+<li>系统代理开关</li>
+<li>TUN 模式</li>
+<li>日志与连接信息</li>
+</ul>
+<p>真干活的是底下那个核心。所以：</p>
+<p><strong>界面能导入 YAML，跟核心能和你服务端对上话，是两码事。</strong></p>
+<h3 id="7-2-系统代理和-TUN-有什么区别？"><a href="#7-2-系统代理和-TUN-有什么区别？" class="headerlink" title="7.2 系统代理和 TUN 有什么区别？"></a>7.2 系统代理和 TUN 有什么区别？</h3><p>系统代理通常通过操作系统的代理设置，让支持代理的应用将 HTTP 或 SOCKS 请求发送到本地代理端口。</p>
+<p>例如：</p>
+<pre><code class="language-text">Browser
+   │
+   ▼
+127.0.0.1:7890
+   │
+   ▼
+Mihomo
+   │
+   ▼
+VPS
+</code></pre>
+<p>麻烦在于，相当一部分应用根本不理会系统代理。</p>
+<p>TUN 则通过虚拟网络接口接管符合路由规则的 IP 流量：</p>
+<pre><code class="language-text">Application
+   │
+   ▼
+OS Network Stack
+   │
+   ▼
+Virtual TUN Interface
+   │
+   ▼
+Mihomo
+</code></pre>
+<p>TUN 的覆盖面通常更广，但还需要正确处理 DNS、IPv6 和路由规则。</p>
+<p>开了 TUN 也别放心太早，DNS 和 IPv6 没配对，该漏还是会漏。</p>
+<h3 id="7-3-我卡最久的一个坑：版本兼容性"><a href="#7-3-我卡最久的一个坑：版本兼容性" class="headerlink" title="7.3 我卡最久的一个坑：版本兼容性"></a>7.3 我卡最久的一个坑：版本兼容性</h3><p>我使用的是：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">Xray 26.11.9</span><br></pre></td></tr></table></figure>
+
+<p>但 Mihomo 官方文档明确提示，REALITY 与 Xray 26.7.11 及以后版本存在兼容性边界，不承诺兼容这些版本。</p>
+<p>于是就出现这种局面：</p>
+<ul>
+<li>Clash YAML 文件可能完全正确。</li>
+<li>Caddy 订阅服务器可能正常工作。</li>
+<li>Clash Verge Rev 也可能成功下载订阅。</li>
+<li>但是节点连接依然可能失败。</li>
+</ul>
+<p>原因是服务器和客户端的 REALITY 实现不兼容。</p>
+<p>新版本还涉及更严格的 TLS ClientHello、密钥交换和协议认证要求。</p>
+<p><code>support-x25519mlkem768: true</code> 只是客户端的一个选项，别指望打开它就能摆平新版 Xray 的所有兼容问题。</p>
+<p>我最后的处理顺序是：</p>
+<ol>
+<li>优先使用同版本体系的 Xray 客户端验证服务端。</li>
+<li>如果非要用 Mihomo，选择经实际互通测试的服务端实现或协议组合。</li>
+<li>不要在没有验证原因时反复降低 REALITY 的版本和安全检查要求。</li>
+</ol>
+<p>所以我把测试拆成两步：<strong>订阅文件能不能下载</strong>，和<strong>节点能不能连上</strong>，各测各的。</p>
+<h2 id="八、订阅链接究竟是什么？"><a href="#八、订阅链接究竟是什么？" class="headerlink" title="八、订阅链接究竟是什么？"></a>八、订阅链接究竟是什么？</h2><p>到这一步，我已经能生成一个 VLESS 节点了：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">vless://UUID@VPS_IP:443?security=reality&amp;...</span><br></pre></td></tr></table></figure>
+
+<p>那为什么还要搞 Clash 订阅？</p>
+<h3 id="8-1-节点链接给一个节点，订阅给一整套配置"><a href="#8-1-节点链接给一个节点，订阅给一整套配置" class="headerlink" title="8.1 节点链接给一个节点，订阅给一整套配置"></a>8.1 节点链接给一个节点，订阅给一整套配置</h3><p>一条 VLESS 链接就是一份连接参数，摊开是这样：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line">服务器地址</span><br><span class="line">服务器端口</span><br><span class="line">UUID</span><br><span class="line">REALITY 公钥</span><br><span class="line">Short ID</span><br><span class="line">TLS SNI</span><br><span class="line">客户端指纹</span><br><span class="line">流控模式</span><br></pre></td></tr></table></figure>
+
+<p>Clash 订阅则是一个能用 HTTP&#x2F;HTTPS 拉下来的配置文件。</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">https://sub.example.com:8443/random-token.yaml</span><br></pre></td></tr></table></figure>
+
+<p>客户端获取文件后，再按照 YAML 中的内容创建节点和规则。</p>
+<h3 id="8-2-YAML-的结构"><a href="#8-2-YAML-的结构" class="headerlink" title="8.2 YAML 的结构"></a>8.2 YAML 的结构</h3><p>一份简化过的 Mihomo 配置长这样：</p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">mixed-port:</span> <span class="number">7890</span></span><br><span class="line"><span class="attr">allow-lan:</span> <span class="literal">false</span></span><br><span class="line"><span class="attr">mode:</span> <span class="string">rule</span></span><br><span class="line"></span><br><span class="line"><span class="attr">proxies:</span></span><br><span class="line">  <span class="bullet">-</span> <span class="attr">name:</span> <span class="string">BWH-LA-DC2</span></span><br><span class="line">    <span class="attr">type:</span> <span class="string">vless</span></span><br><span class="line">    <span class="attr">server:</span> <span class="number">203.0</span><span class="number">.113</span><span class="number">.10</span></span><br><span class="line">    <span class="attr">port:</span> <span class="number">443</span></span><br><span class="line">    <span class="attr">uuid:</span> <span class="string">YOUR_UUID</span></span><br><span class="line">    <span class="attr">tls:</span> <span class="literal">true</span></span><br><span class="line">    <span class="attr">network:</span> <span class="string">tcp</span></span><br><span class="line">    <span class="attr">flow:</span> <span class="string">xtls-rprx-vision</span></span><br><span class="line">    <span class="attr">servername:</span> <span class="string">www.example.com</span></span><br><span class="line">    <span class="attr">client-fingerprint:</span> <span class="string">chrome</span></span><br><span class="line">    <span class="attr">reality-opts:</span></span><br><span class="line">      <span class="attr">public-key:</span> <span class="string">YOUR_PUBLIC_KEY</span></span><br><span class="line">      <span class="attr">short-id:</span> <span class="string">YOUR_SHORT_ID</span></span><br><span class="line"></span><br><span class="line"><span class="attr">proxy-groups:</span></span><br><span class="line">  <span class="bullet">-</span> <span class="attr">name:</span> <span class="string">PROXY</span></span><br><span class="line">    <span class="attr">type:</span> <span class="string">select</span></span><br><span class="line">    <span class="attr">proxies:</span></span><br><span class="line">      <span class="bullet">-</span> <span class="string">BWH-LA-DC2</span></span><br><span class="line">      <span class="bullet">-</span> <span class="string">DIRECT</span></span><br><span class="line"></span><br><span class="line"><span class="attr">rules:</span></span><br><span class="line">  <span class="bullet">-</span> <span class="string">MATCH,PROXY</span></span><br></pre></td></tr></table></figure>
+
+<p>里面的 <code>203.0.113.10</code> 是文档保留地址，换成你自己机器的 IP。</p>
+<p>这份文件就三段。</p>
+<p><strong>proxies</strong>：有哪些节点，每个节点怎么连。</p>
+<p><strong>proxy-groups</strong>：你手能动选的组。上面那个 <code>PROXY</code> 里放了美国 VPS 和 <code>DIRECT</code>，点哪个走哪个。</p>
+<p><strong>rules</strong>：决定流量进哪个组。</p>
+<figure class="highlight yaml"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="bullet">-</span> <span class="string">MATCH,PROXY</span></span><br></pre></td></tr></table></figure>
+
+<p>意思是前面没匹配上的流量，最后统一交给 PROXY。</p>
+<p>结构就是这样，但能不能连上，还得看 Mihomo 和 Xray 版本对不对得上。</p>
+<h2 id="九、Caddy：为什么还需要一个-Web-服务器？"><a href="#九、Caddy：为什么还需要一个-Web-服务器？" class="headerlink" title="九、Caddy：为什么还需要一个 Web 服务器？"></a>九、Caddy：为什么还需要一个 Web 服务器？</h2><h3 id="9-1-Caddy-不负责实际代理流量"><a href="#9-1-Caddy-不负责实际代理流量" class="headerlink" title="9.1 Caddy 不负责实际代理流量"></a>9.1 Caddy 不负责实际代理流量</h3><p>这地方我一开始也绕了一阵弯。</p>
+<p>都有 Xray 了，装 Caddy 干什么？因为：</p>
+<p><strong>Clash 客户端得有个能访问的 HTTP&#x2F;HTTPS 地址去下 YAML，而这个地址得有人提供。</strong></p>
+<p>Nginx、Apache、Caddy 都能干，我选 Caddy，配置短，还自带自动 HTTPS。</p>
+<h3 id="9-2-Caddy-的工作流程"><a href="#9-2-Caddy-的工作流程" class="headerlink" title="9.2 Caddy 的工作流程"></a>9.2 Caddy 的工作流程</h3><p>Clash 发过来的请求就一行：</p>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">GET</span> <span class="string">/random-token.yaml</span> <span class="meta">HTTP/1.1</span></span><br><span class="line"><span class="attribute">Host</span><span class="punctuation">: </span>sub.example.com:8443</span><br></pre></td></tr></table></figure>
+
+<p>Caddy 接到以后：</p>
+<ol>
+<li>完成 HTTPS 连接。</li>
+<li>读取 URL 的路径。</li>
+<li>将路径映射到服务器上的静态文件。</li>
+<li>读取 YAML 文件。</li>
+<li>使用 HTTP 响应返回文件内容。</li>
+</ol>
+<p>文件放在这儿：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">/var/lib/xray-sub/random-token.yaml</span><br></pre></td></tr></table></figure>
+
+<p>Caddy 配置：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">https://sub.example.com:8443 &#123;</span><br><span class="line">    root * /var/lib/xray-sub</span><br><span class="line">    header Cache-Control &quot;no-store&quot;</span><br><span class="line">    file_server</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>配置里就三个指令：</p>
+<table>
+<thead>
+<tr>
+<th>指令</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>root</code></td>
+<td>指定静态文件所在目录</td>
+</tr>
+<tr>
+<td><code>file_server</code></td>
+<td>启用静态文件服务</td>
+</tr>
+<tr>
+<td><code>header</code></td>
+<td>设置 HTTP 响应头</td>
+</tr>
+</tbody></table>
+<p><code>Cache-Control: no-store</code> 只是让客户端和中间缓存别存这个响应，跟认证没关系。</p>
+<p>真要上生产，最好把路径收窄到具体文件，别把整个目录当开放目录用。</p>
+<h3 id="9-3-为什么选择-8443？"><a href="#9-3-为什么选择-8443？" class="headerlink" title="9.3 为什么选择 8443？"></a>9.3 为什么选择 8443？</h3><p>因为 443 被 Xray 占了。同一个 IP、同一个协议、同一个监听地址上，两个普通服务没法同时抢一个端口。</p>
+<p>所以我把它拆成三个：</p>
+<pre><code class="language-text">TCP 443  → Xray
+TCP 8443 → Caddy
+TCP 80   → Caddy（证书验证）
+</code></pre>
+<p>8443 没什么特殊含义，就是个常用的备用 HTTPS 端口。</p>
+<p>HTTPS 跑哪个端口都行，只要客户端 URL 里把端口写全。</p>
+<p>例如：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">https://sub.example.com:8443/</span><br></pre></td></tr></table></figure>
+
+<h2 id="十、HTTPS、TLS、ACME-和-Let’s-Encrypt-的关系"><a href="#十、HTTPS、TLS、ACME-和-Let’s-Encrypt-的关系" class="headerlink" title="十、HTTPS、TLS、ACME 和 Let’s Encrypt 的关系"></a>十、HTTPS、TLS、ACME 和 Let’s Encrypt 的关系</h2><p>Caddy 一句配置就给你 HTTPS，但底下压着好几件独立的事。</p>
+<h3 id="10-1-HTTPS-等于什么？"><a href="#10-1-HTTPS-等于什么？" class="headerlink" title="10.1 HTTPS 等于什么？"></a>10.1 HTTPS 等于什么？</h3><p>最省事的理解：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">HTTPS = HTTP over TLS</span><br></pre></td></tr></table></figure>
+
+<p>HTTP 负责请求和响应语义。</p>
+<p>TLS 负责数据加密、完整性保护以及服务器身份认证。</p>
+<p>客户端靠证书确认对面是不是真的那台服务器，中间人想冒充就难。</p>
+<h3 id="10-2-TLS-证书从哪里来？"><a href="#10-2-TLS-证书从哪里来？" class="headerlink" title="10.2 TLS 证书从哪里来？"></a>10.2 TLS 证书从哪里来？</h3><p>服务器可以自己生成证书，但客户端未必信任。</p>
+<p>更常见的方式是从受信任的证书颁发机构（CA）申请证书。</p>
+<p>Let’s Encrypt 就是一个提供自动化证书签发服务的 CA。</p>
+<p>Caddy 可以通过 ACME 协议与 CA 通信，申请并自动续期证书。</p>
+<h3 id="10-3-ACME-怎样验证域名？"><a href="#10-3-ACME-怎样验证域名？" class="headerlink" title="10.3 ACME 怎样验证域名？"></a>10.3 ACME 怎样验证域名？</h3><p>签发证书之前，CA 需要确认申请人能够控制目标域名。</p>
+<p>常见方式包括：</p>
+<table>
+<thead>
+<tr>
+<th>验证方式</th>
+<th>原理</th>
+<th>网络要求</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>HTTP-01</td>
+<td>CA 访问指定 HTTP 验证资源</td>
+<td>公网 TCP 80 可达</td>
+</tr>
+<tr>
+<td>TLS-ALPN-01</td>
+<td>CA 使用特殊 TLS 握手验证</td>
+<td>公网 TCP 443 可达</td>
+</tr>
+<tr>
+<td>DNS-01</td>
+<td>通过 DNS TXT 记录验证</td>
+<td>需要 DNS 控制权限</td>
+</tr>
+</tbody></table>
+<p>我这台机器有个特殊情况：</p>
+<p>Xray 已经占用公网 TCP 443。</p>
+<p>所以 Caddy 没法在同一个 443 上做 TLS-ALPN 验证。好在只要公网 80 通，HTTP-01 就能过。</p>
+<p><strong>订阅跑在 8443，80 端口照样得留着。</strong></p>
+<p>Caddy 起来了，证书未必到手，那是另一个得单独验证的过程。</p>
+<h3 id="10-4-sslip-io-的作用"><a href="#10-4-sslip-io-的作用" class="headerlink" title="10.4 sslip.io 的作用"></a>10.4 sslip.io 的作用</h3><p>我这次还借了 sslip.io 的力。</p>
+<p>它把 IP 直接写进域名里：</p>
+<p>例如：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">203-0-113-10.sslip.io</span><br></pre></td></tr></table></figure>
+
+<p>服务正常的时候，这个域名就解析到对应的 IPv4，省得我先去买域名。</p>
+<p>长期用之前想清楚几件事：</p>
+<ul>
+<li>依赖第三方 DNS 服务的可用性。</li>
+<li>公网证书签发仍受 CA 的验证及限额约束。</li>
+<li>域名本身不提供认证或隐私保护。</li>
+<li>长期使用更推荐自己控制的域名。</li>
+</ul>
+<h2 id="十一、Linux-如何管理端口？"><a href="#十一、Linux-如何管理端口？" class="headerlink" title="十一、Linux 如何管理端口？"></a>十一、Linux 如何管理端口？</h2><p>部署到一半，我撞上这么个报错：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">curl: (7) Failed to connect to server</span><br></pre></td></tr></table></figure>
+
+<p>这种错，得从 Linux 怎么管端口讲起。</p>
+<h3 id="11-1-端口不是在-VPS-面板上“创建”的"><a href="#11-1-端口不是在-VPS-面板上“创建”的" class="headerlink" title="11.1 端口不是在 VPS 面板上“创建”的"></a>11.1 端口不是在 VPS 面板上“创建”的</h3><p>BandwagonHost 提供 KVM 虚拟服务器。</p>
+<p>其 KiwiVM 控制面板主要负责：</p>
+<ul>
+<li>查看 VPS 状态。</li>
+<li>选择和重装操作系统。</li>
+<li>查看公网 IP。</li>
+<li>获取 SSH 连接信息。</li>
+<li>重启服务器。</li>
+<li>进入应急控制台。</li>
+</ul>
+<p>而程序使用哪个端口，通常由 Linux 内部的程序配置决定。</p>
+<p>例如 Xray：</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="attr">&quot;listen&quot;</span><span class="punctuation">:</span> <span class="string">&quot;0.0.0.0&quot;</span><span class="punctuation">,</span></span><br><span class="line"><span class="attr">&quot;port&quot;</span><span class="punctuation">:</span> <span class="number">443</span></span><br></pre></td></tr></table></figure>
+
+<p>表示服务尝试监听所有 IPv4 地址的 443 端口。</p>
+<p>Caddy：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">https://sub.example.com:8443 &#123;</span><br><span class="line">    file_server</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>则声明它在 8443 上提供这个 HTTPS 站。</p>
+<h3 id="11-2-监听端口和防火墙放行，两件事"><a href="#11-2-监听端口和防火墙放行，两件事" class="headerlink" title="11.2 监听端口和防火墙放行，两件事"></a>11.2 监听端口和防火墙放行，两件事</h3><p>假设你跑一下：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> ss -lntp</span><br></pre></td></tr></table></figure>
+
+<p>出来是：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">*:443  xray</span><br><span class="line">*:80   caddy</span><br></pre></td></tr></table></figure>
+
+<p>这三行告诉你：</p>
+<ul>
+<li>Xray 正在监听 443。</li>
+<li>Caddy 正在监听 80。</li>
+<li>没有服务监听 8443。</li>
+</ul>
+<p>就算你在防火墙里放行了 8443，Caddy 也不会因为这条规则自己开始监听。</p>
+<p>所以：</p>
+<p><strong>防火墙管的是包能不能进，程序管的是这个端口有没有人接。</strong></p>
+<h3 id="11-3-iptables-和-UFW-的关系"><a href="#11-3-iptables-和-UFW-的关系" class="headerlink" title="11.3 iptables 和 UFW 的关系"></a>11.3 iptables 和 UFW 的关系</h3><p>iptables 是 Linux 网络包过滤规则的一套管理接口。</p>
+<p>UFW 是 Ubuntu 提供的防火墙管理工具，目的是让常见规则管理更方便。</p>
+<p>这三个名字串在一起，底下就一套 Netfilter：</p>
+<pre><code class="language-text">用户
+ │
+ ▼
+UFW / iptables / nft
+ │
+ ▼
+Linux Netfilter
+ │
+ ▼
+数据包过滤与处理
+</code></pre>
+<p>它们只是三套写法，背后跑的是同一个 Netfilter。</p>
+<p>我当时先跑：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">ufw status</span><br></pre></td></tr></table></figure>
+
+<p>出现：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">ufw: command not found</span><br></pre></td></tr></table></figure>
+
+<p>原因很简单，系统里没装 UFW。</p>
+<p>接着跑：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">iptables -L -n</span><br></pre></td></tr></table></figure>
+
+<p>得到：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">Chain INPUT (policy ACCEPT)</span><br><span class="line"></span><br><span class="line">Chain FORWARD (policy ACCEPT)</span><br><span class="line"></span><br><span class="line">Chain OUTPUT (policy ACCEPT)</span><br></pre></td></tr></table></figure>
+
+<p>这只能说明那会儿没看到拦包的 iptables 规则。nftables 里写了什么、上游网络有没有过滤，还得自己再去核。</p>
+<h3 id="11-4-如何安全地设置防火墙？"><a href="#11-4-如何安全地设置防火墙？" class="headerlink" title="11.4 如何安全地设置防火墙？"></a>11.4 如何安全地设置防火墙？</h3><p>在远程 VPS 上配防火墙，最容易把自己弄出去的一步就是直接敲：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> ufw <span class="built_in">enable</span></span><br></pre></td></tr></table></figure>
+
+<p>SSH 端口要是没提前放行，会话一断可能就再也连不回去。</p>
+<p>顺序得这样来。先看 SSH 实际在哪个端口：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> ss -lntp | grep sshd</span><br></pre></td></tr></table></figure>
+
+<p>然后把真实 SSH 端口、Xray 和 Caddy 要用的端口一起放行：</p>
+<p>例如：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> ufw allow SSH_PORT/tcp</span><br><span class="line"><span class="built_in">sudo</span> ufw allow 443/tcp</span><br><span class="line"><span class="built_in">sudo</span> ufw allow 80/tcp</span><br><span class="line"><span class="built_in">sudo</span> ufw allow 8443/tcp</span><br></pre></td></tr></table></figure>
+
+<p><code>SSH_PORT</code> 得换成你自己那个端口。</p>
+<p>规则核完、应急控制台也确认能进，再开防火墙。</p>
+<h2 id="十二、真实部署过程复盘"><a href="#十二、真实部署过程复盘" class="headerlink" title="十二、真实部署过程复盘"></a>十二、真实部署过程复盘</h2><p>下面按当时操作的顺序，把整条路重新走一遍。</p>
+<h3 id="12-1-买-VPS"><a href="#12-1-买-VPS" class="headerlink" title="12.1 买 VPS"></a>12.1 买 VPS</h3><p>第一步是下单。搬瓦工的 Basic VPS 走的是 KVM 那套，机房我挑了洛杉矶，具体落在 USCA_2 这个数据中心：</p>
+<p><img src="/2026/11/13/%E4%BB%8E%E9%9B%B6%E6%90%AD%E5%BB%BA%E4%B8%AA%E4%BA%BA%E4%BB%A3%E7%90%86%E6%9C%8D%E5%8A%A1%E5%99%A8/2026-11-13T06:30:54.696Z.png" alt="搬瓦工下单页：Basic VPS、Los Angeles、USCA_2，40G 套餐 52.99 美元半年"></p>
+<p>40G 那档，半年 52.99 美元，折下来一个月不到 9 刀。给的配置是 2GB 内存、3 核、2TB 月流量、1Gbps 口，跑个代理绰绰有余。</p>
+<p>选机房是这步里唯一值得多想几分钟的地方。搬瓦工支持免费换机房、数据不丢，选错了也不至于重装；但这台机器后面所有表现都绑在这段链路上——延迟多少、高峰会不会丢包、能跑多快，全都是机房决定的，跟你之后装什么协议没关系。</p>
+<p>付款之后等开通邮件，KiwiVM 面板地址、root 密码、SSH 端口都在里面，公网 IP 也是那时候才看得到。系统盘是空的，什么都没有。</p>
+<h3 id="12-2-安装-Ubuntu"><a href="#12-2-安装-Ubuntu" class="headerlink" title="12.2 安装 Ubuntu"></a>12.2 安装 Ubuntu</h3><p>在 KiwiVM 中选择 Ubuntu 操作系统。</p>
+<p>装完最终是这套：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">Ubuntu 26.04.1 LTS</span><br><span class="line">Linux 7.0.0-15-generic</span><br><span class="line">x86_64</span><br></pre></td></tr></table></figure>
+
+<p>查一下：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">uname</span> -a</span><br><span class="line">lsb_release -a</span><br></pre></td></tr></table></figure>
+
+<p>顺手把基础工具装上：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> apt update</span><br><span class="line"><span class="built_in">sudo</span> apt upgrade -y</span><br><span class="line"></span><br><span class="line"><span class="built_in">sudo</span> apt install -y \</span><br><span class="line">  curl \</span><br><span class="line">  ca-certificates \</span><br><span class="line">  python3</span><br></pre></td></tr></table></figure>
+
+<p>升级到一半，跳出了 GRUB 装到哪块盘的界面。</p>
+<p>GRUB 是启动加载器，负责把控制权从固件交到内核手上。</p>
+<p>传统 BIOS 引导下，它一般装到整块启动盘，比如 <code>/dev/sda</code>；UEFI 下处理方式完全不同。</p>
+<p>所以看到这个提示，先搞清楚你是哪种引导模式、启动盘是哪块，再动手选。</p>
+<h3 id="12-3-安装-Xray"><a href="#12-3-安装-Xray" class="headerlink" title="12.3 安装 Xray"></a>12.3 安装 Xray</h3><p>官方脚本拉下来：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">curl -fL \</span><br><span class="line">  https://github.com/XTLS/Xray-install/raw/main/install-release.sh \</span><br><span class="line">  -o /tmp/xray-install.sh</span><br></pre></td></tr></table></figure>
+
+<p>建议先扫一眼内容再跑：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> bash /tmp/xray-install.sh install</span><br></pre></td></tr></table></figure>
+
+<p>看版本：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">xray version</span><br></pre></td></tr></table></figure>
+
+<p>我这台的实际输出：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">Xray 26.11.9</span><br><span class="line">go1.27.3 linux/amd64</span><br></pre></td></tr></table></figure>
+
+<p>到这一步只能说明二进制装上了。<strong>配置对不对、端口有没有在听，还得自己去看。</strong></p>
+<h3 id="12-4-生成-REALITY-密钥"><a href="#12-4-生成-REALITY-密钥" class="headerlink" title="12.4 生成 REALITY 密钥"></a>12.4 生成 REALITY 密钥</h3><p>执行：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">xray x25519</span><br></pre></td></tr></table></figure>
+
+<p>跑完记下两个值：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">PrivateKey</span><br><span class="line">Password (PublicKey)</span><br></pre></td></tr></table></figure>
+
+<p>服务端填私钥，客户端填对应的公钥。</p>
+<p>UUID 也是同样的命令生成：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">xray uuid</span><br></pre></td></tr></table></figure>
+
+<p>Short ID 随便随机一个就行。这几样凑在一起，就是这个节点的凭据。</p>
+<h3 id="12-5-配置-Xray-服务端"><a href="#12-5-配置-Xray-服务端" class="headerlink" title="12.5 配置 Xray 服务端"></a>12.5 配置 Xray 服务端</h3><p>我的服务端配置核心结构是这样：</p>
+<figure class="highlight json"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br></pre></td><td class="code"><pre><span class="line"><span class="punctuation">&#123;</span></span><br><span class="line">  <span class="attr">&quot;log&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">    <span class="attr">&quot;loglevel&quot;</span><span class="punctuation">:</span> <span class="string">&quot;warning&quot;</span></span><br><span class="line">  <span class="punctuation">&#125;</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;inbounds&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span></span><br><span class="line">    <span class="punctuation">&#123;</span></span><br><span class="line">      <span class="attr">&quot;listen&quot;</span><span class="punctuation">:</span> <span class="string">&quot;0.0.0.0&quot;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;port&quot;</span><span class="punctuation">:</span> <span class="number">443</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;protocol&quot;</span><span class="punctuation">:</span> <span class="string">&quot;vless&quot;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;settings&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">        <span class="attr">&quot;clients&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span></span><br><span class="line">          <span class="punctuation">&#123;</span></span><br><span class="line">            <span class="attr">&quot;id&quot;</span><span class="punctuation">:</span> <span class="string">&quot;YOUR_UUID&quot;</span><span class="punctuation">,</span></span><br><span class="line">            <span class="attr">&quot;flow&quot;</span><span class="punctuation">:</span> <span class="string">&quot;xtls-rprx-vision&quot;</span></span><br><span class="line">          <span class="punctuation">&#125;</span></span><br><span class="line">        <span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line">        <span class="attr">&quot;decryption&quot;</span><span class="punctuation">:</span> <span class="string">&quot;none&quot;</span></span><br><span class="line">      <span class="punctuation">&#125;</span><span class="punctuation">,</span></span><br><span class="line">      <span class="attr">&quot;streamSettings&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">        <span class="attr">&quot;network&quot;</span><span class="punctuation">:</span> <span class="string">&quot;raw&quot;</span><span class="punctuation">,</span></span><br><span class="line">        <span class="attr">&quot;security&quot;</span><span class="punctuation">:</span> <span class="string">&quot;reality&quot;</span><span class="punctuation">,</span></span><br><span class="line">        <span class="attr">&quot;realitySettings&quot;</span><span class="punctuation">:</span> <span class="punctuation">&#123;</span></span><br><span class="line">          <span class="attr">&quot;target&quot;</span><span class="punctuation">:</span> <span class="string">&quot;www.example.com:443&quot;</span><span class="punctuation">,</span></span><br><span class="line">          <span class="attr">&quot;serverNames&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span></span><br><span class="line">            <span class="string">&quot;www.example.com&quot;</span></span><br><span class="line">          <span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line">          <span class="attr">&quot;privateKey&quot;</span><span class="punctuation">:</span> <span class="string">&quot;YOUR_PRIVATE_KEY&quot;</span><span class="punctuation">,</span></span><br><span class="line">          <span class="attr">&quot;shortIds&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span></span><br><span class="line">            <span class="string">&quot;0123456789abcdef&quot;</span></span><br><span class="line">          <span class="punctuation">]</span></span><br><span class="line">        <span class="punctuation">&#125;</span></span><br><span class="line">      <span class="punctuation">&#125;</span></span><br><span class="line">    <span class="punctuation">&#125;</span></span><br><span class="line">  <span class="punctuation">]</span><span class="punctuation">,</span></span><br><span class="line">  <span class="attr">&quot;outbounds&quot;</span><span class="punctuation">:</span> <span class="punctuation">[</span></span><br><span class="line">    <span class="punctuation">&#123;</span></span><br><span class="line">      <span class="attr">&quot;protocol&quot;</span><span class="punctuation">:</span> <span class="string">&quot;freedom&quot;</span></span><br><span class="line">    <span class="punctuation">&#125;</span></span><br><span class="line">  <span class="punctuation">]</span></span><br><span class="line"><span class="punctuation">&#125;</span></span><br></pre></td></tr></table></figure>
+
+<p><code>YOUR_UUID</code> 和 <code>YOUR_PRIVATE_KEY</code> 都是占位符，别当成能直接跑的配置。<code>www.example.com</code> 也只是结构示例，REALITY 的伪装目标得按协议要求挑一个合适的真站。</p>
+<p>配置落在：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">/usr/local/etc/xray/config.json</span><br></pre></td></tr></table></figure>
+
+<p>先校验：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> xray run -<span class="built_in">test</span> \</span><br><span class="line">  -config /usr/local/etc/xray/config.json</span><br></pre></td></tr></table></figure>
+
+<p>只要看到：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">Configuration OK.</span><br></pre></td></tr></table></figure>
+
+<p>就说明语法和初始化检查都过了。</p>
+<p>之后启动服务：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> systemctl <span class="built_in">enable</span> --now xray</span><br><span class="line"><span class="built_in">sudo</span> systemctl restart xray</span><br></pre></td></tr></table></figure>
+
+<p>检查运行状态：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> systemctl is-active xray</span><br></pre></td></tr></table></figure>
+
+<p>再检查端口：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> ss -lntp | grep <span class="string">&#x27;:443&#x27;</span></span><br></pre></td></tr></table></figure>
+
+<h3 id="12-6-生成-Clash-配置"><a href="#12-6-生成-Clash-配置" class="headerlink" title="12.6 生成 Clash 配置"></a>12.6 生成 Clash 配置</h3><p>生成 YAML 文件并保存到：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">/var/lib/xray-sub/</span><br></pre></td></tr></table></figure>
+
+<p>客户端订阅地址示例：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">https://sub.example.com:8443/random-token.yaml</span><br></pre></td></tr></table></figure>
+
+<p>这里的 Token 得够长够随机，别用几个单词糊弄过去。</p>
+<p>YAML 里装着 UUID、REALITY 公钥这些东西。公钥公开没什么，UUID 和完整节点链接得当凭据看。</p>
+<h3 id="12-7-安装-Caddy"><a href="#12-7-安装-Caddy" class="headerlink" title="12.7 安装 Caddy"></a>12.7 安装 Caddy</h3><p>我用 Caddy 来发 YAML。</p>
+<p>它装完就以 systemd 服务的方式跑着：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> systemctl status caddy</span><br></pre></td></tr></table></figure>
+
+<p>然后改：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">/etc/caddy/Caddyfile</span><br></pre></td></tr></table></figure>
+
+<p>把 HTTPS 订阅站写进去，验一下：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> caddy validate \</span><br><span class="line">  --config /etc/caddy/Caddyfile</span><br></pre></td></tr></table></figure>
+
+<p>重新加载：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> systemctl reload caddy</span><br></pre></td></tr></table></figure>
+
+<p>并检查：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> ss -lntp | grep 8443</span><br></pre></td></tr></table></figure>
+
+<p>确认真的监听在 8443 上，订阅入口才算建好了。</p>
+<h2 id="十三、一次真实故障：Caddy-跑得好好的，订阅却连不上"><a href="#十三、一次真实故障：Caddy-跑得好好的，订阅却连不上" class="headerlink" title="十三、一次真实故障：Caddy 跑得好好的，订阅却连不上"></a>十三、一次真实故障：Caddy 跑得好好的，订阅却连不上</h2><p>这是整场部署里最有代表性的一次翻车。</p>
+<p>我敲了：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> curl -fI \</span><br><span class="line">  <span class="string">&quot;<span class="subst">$(sudo cat /root/clash-subscription-url.txt)</span>&quot;</span></span><br></pre></td></tr></table></figure>
+
+<p>Subscription 那个地址一访问就退回来：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">curl: (7) Failed to connect</span><br></pre></td></tr></table></figure>
+
+<p>第一反应：防火墙没开端口。</p>
+<p>回头再看服务状态：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> systemctl status caddy</span><br></pre></td></tr></table></figure>
+
+<p>显示：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">Active: active (running)</span><br></pre></td></tr></table></figure>
+
+<p>进程好好地跑着。接着看端口：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> ss -lntp | grep -E <span class="string">&#x27;:(80|443|8443) &#x27;</span></span><br></pre></td></tr></table></figure>
+
+<p>输出就两行：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">*:443  xray</span><br><span class="line">*:80   caddy</span><br></pre></td></tr></table></figure>
+
+<p><strong>8443 根本没人监听。</strong></p>
+<p>问题到这就摸清了：Caddy 是在跑，但它加载的配置只给了 HTTP 80，HTTPS 8443 那个站压根没建。</p>
+<p>日志里也写着：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">server is listening only on the HTTP port,</span><br><span class="line">so no automatic HTTPS will be applied</span><br></pre></td></tr></table></figure>
+
+<p>防火墙一条规则不用动，去改 Caddyfile，改完 reload 就完事。</p>
+<p>后来我把排查顺序固定成这几步：</p>
+<pre><code class="language-text">服务进程存在吗？
+       │
+       ▼
+配置是否正确？
+       │
+       ▼
+实际监听端口了吗？
+       │
+       ▼
+本机能建立连接吗？
+       │
+       ▼
+域名解析正确吗？
+       │
+       ▼
+公网可以建立连接吗？
+       │
+       ▼
+TLS 证书正确吗？
+       │
+       ▼
+HTTP 请求返回预期文件吗？
+</code></pre>
+<p>每一步问的是不同的问题，跳步就会把时间浪费在错误的地方。</p>
+<p>拿上面三个命令举例：</p>
+<p><code>systemctl status</code> 显示运行正常，只说明进程没死。</p>
+<p><code>ss</code> 显示端口在听，只说明本机有程序接着这个端口的连接。</p>
+<p><code>curl</code> 拿到 HTTP 200，只说明这个 HTTP 请求有人应答了，Xray 节点能不能用它是问不出来的。</p>
+<p>非要等客户端握完手、真的把目标网站打开，才算整条数据通路跑通了。</p>
+<h2 id="十四、我现在的排查顺序"><a href="#十四、我现在的排查顺序" class="headerlink" title="十四、我现在的排查顺序"></a>十四、我现在的排查顺序</h2><p>我把故障分成六层，从下往上查：</p>
+<table>
+<thead>
+<tr>
+<th>层级</th>
+<th>典型问题</th>
+<th>检查工具</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>操作系统</td>
+<td>启动失败、软件包异常</td>
+<td><code>journalctl</code>、<code>dpkg</code></td>
+</tr>
+<tr>
+<td>进程</td>
+<td>Xray &#x2F; Caddy 没运行</td>
+<td><code>systemctl</code></td>
+</tr>
+<tr>
+<td>端口</td>
+<td>服务没监听指定端口</td>
+<td><code>ss</code></td>
+</tr>
+<tr>
+<td>网络</td>
+<td>防火墙、路由、域名错误</td>
+<td><code>iptables</code>、<code>nft</code>、<code>getent</code></td>
+</tr>
+<tr>
+<td>安全协议</td>
+<td>TLS、REALITY 握手失败</td>
+<td>Xray &#x2F; Caddy 日志</td>
+</tr>
+<tr>
+<td>应用</td>
+<td>订阅 YAML 无效、客户端不兼容</td>
+<td>客户端日志、配置验证</td>
+</tr>
+</tbody></table>
+<p>我常用的就这几条。</p>
+<h3 id="14-1-检查进程"><a href="#14-1-检查进程" class="headerlink" title="14.1 检查进程"></a>14.1 检查进程</h3><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> systemctl is-active xray</span><br><span class="line"><span class="built_in">sudo</span> systemctl is-active caddy</span><br></pre></td></tr></table></figure>
+
+<h3 id="14-2-检查端口"><a href="#14-2-检查端口" class="headerlink" title="14.2 检查端口"></a>14.2 检查端口</h3><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> ss -lntp</span><br></pre></td></tr></table></figure>
+
+<h3 id="14-3-检查-DNS"><a href="#14-3-检查-DNS" class="headerlink" title="14.3 检查 DNS"></a>14.3 检查 DNS</h3><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">getent ahostsv4 sub.example.com</span><br></pre></td></tr></table></figure>
+
+<h3 id="14-4-检查-HTTPS"><a href="#14-4-检查-HTTPS" class="headerlink" title="14.4 检查 HTTPS"></a>14.4 检查 HTTPS</h3><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">curl -vI https://sub.example.com:8443/</span><br></pre></td></tr></table></figure>
+
+<p>订阅路径是随机的话，得测完整路径，测根目录没用。</p>
+<h3 id="14-5-检查日志"><a href="#14-5-检查日志" class="headerlink" title="14.5 检查日志"></a>14.5 检查日志</h3><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> journalctl -u xray -n 50 --no-pager</span><br><span class="line"></span><br><span class="line"><span class="built_in">sudo</span> journalctl -u caddy -n 50 --no-pager</span><br></pre></td></tr></table></figure>
+
+<h3 id="14-6-检查代理出口"><a href="#14-6-检查代理出口" class="headerlink" title="14.6 检查代理出口"></a>14.6 检查代理出口</h3><p>客户端连上以后，先拿这个网站看一眼：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">https://ipinfo.io/</span><br></pre></td></tr></table></figure>
+
+<p>出口 IP 对不上预期，就再往下查 DNS、IPv6、客户端规则，以及那个应用到底有没有走代理。</p>
+<h2 id="十五、能用之后该想的事"><a href="#十五、能用之后该想的事" class="headerlink" title="十五、能用之后该想的事"></a>十五、能用之后该想的事</h2><p>这类机器就是一台直接挂在公网上的 Linux，谁都能敲它的门。</p>
+<p>能用只是第一步，怎么安全地一直用下去是另一回事。</p>
+<h3 id="15-1-不要公开连接凭据"><a href="#15-1-不要公开连接凭据" class="headerlink" title="15.1 不要公开连接凭据"></a>15.1 不要公开连接凭据</h3><p>这几样得收好：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">REALITY PrivateKey</span><br><span class="line">VLESS UUID</span><br><span class="line">完整 vless:// 节点链接</span><br><span class="line">完整 HTTPS 订阅地址</span><br><span class="line">SSH 私钥与登录密码</span><br></pre></td></tr></table></figure>
+
+<p>带随机 Token 的订阅链接只是靠路径难猜，谁拿到完整链接谁就能下配置。</p>
+<p>任何拿到完整 URL 的人，都可能下载其中的配置。</p>
+<h3 id="15-2-按最小权限管理文件"><a href="#15-2-按最小权限管理文件" class="headerlink" title="15.2 按最小权限管理文件"></a>15.2 按最小权限管理文件</h3><p>这些文件里要么是凭据，要么是配置：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">/root/xray-client-link.txt</span><br><span class="line">/root/clash-subscription-url.txt</span><br><span class="line">/usr/local/etc/xray/config.json</span><br><span class="line">/var/lib/xray-sub/</span><br></pre></td></tr></table></figure>
+
+<p>带着凭据的文件，权限收窄一点。</p>
+<p>Caddy 只要能读到那几个要公开发布的订阅文件就够了，整个 root 目录它不需要碰。</p>
+<h3 id="15-3-控制暴露端口"><a href="#15-3-控制暴露端口" class="headerlink" title="15.3 控制暴露端口"></a>15.3 控制暴露端口</h3><p>对当前架构来说，通常只需要：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">SSH_PORT/TCP</span><br><span class="line">443/TCP</span><br><span class="line">8443/TCP</span><br><span class="line">80/TCP</span><br></pre></td></tr></table></figure>
+
+<p>其中 80 主要为证书验证服务，实际需求取决于证书管理方式。</p>
+<p>对于不需要公开访问的本地代理控制端口，应只监听 <code>127.0.0.1</code>，避免对外暴露。</p>
+<h3 id="15-4-订阅服务不是认证服务"><a href="#15-4-订阅服务不是认证服务" class="headerlink" title="15.4 订阅服务不是认证服务"></a>15.4 订阅服务不是认证服务</h3><p><code>file_server</code> 加个随机文件名，说到底就是靠 URL 难猜来挡人。</p>
+<p>链接一旦漏出去，就得换路径，严重的话连节点的认证信息一起换。</p>
+<p>要更稳一点，可以上专门的订阅 API、访问控制，或者带认证的分发方式。</p>
+<h3 id="15-5-做好备份与监控"><a href="#15-5-做好备份与监控" class="headerlink" title="15.5 做好备份与监控"></a>15.5 做好备份与监控</h3><p>这几样至少留一份备份：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">Xray 配置</span><br><span class="line">Caddy 配置</span><br><span class="line">客户端节点参数</span><br><span class="line">必要的证书管理配置</span><br></pre></td></tr></table></figure>
+
+<p>另外定期看一眼：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">systemctl is-active xray</span><br><span class="line">systemctl is-active caddy</span><br></pre></td></tr></table></figure>
+
+<p>日志、磁盘空间、连接数也顺手扫一眼。</p>
+<p>系统一升级，客户端和服务端的协议兼容性最好重新验一遍。</p>
+<h2 id="十六、完整技术栈总结"><a href="#十六、完整技术栈总结" class="headerlink" title="十六、完整技术栈总结"></a>十六、完整技术栈总结</h2><p>把所有零件摆到一张表上，位置就清楚了。</p>
+<table>
+<thead>
+<tr>
+<th>技术</th>
+<th>类型</th>
+<th>在系统中的职责</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>BandwagonHost</td>
+<td>VPS 服务商</td>
+<td>提供服务器资源和公网网络</td>
+</tr>
+<tr>
+<td>KVM</td>
+<td>虚拟化技术</td>
+<td>隔离并运行虚拟机</td>
+</tr>
+<tr>
+<td>KiwiVM</td>
+<td>VPS 控制面板</td>
+<td>管理虚拟机和系统安装</td>
+</tr>
+<tr>
+<td>Ubuntu</td>
+<td>操作系统</td>
+<td>提供运行环境</td>
+</tr>
+<tr>
+<td>GRUB</td>
+<td>启动加载器</td>
+<td>加载 Linux 内核</td>
+</tr>
+<tr>
+<td>SSH</td>
+<td>安全远程登录协议</td>
+<td>管理服务器</td>
+</tr>
+<tr>
+<td>systemd</td>
+<td>服务管理器</td>
+<td>启动与监控后台程序</td>
+</tr>
+<tr>
+<td>TCP</td>
+<td>传输层协议</td>
+<td>可靠字节流传输</td>
+</tr>
+<tr>
+<td>Xray-core</td>
+<td>代理引擎</td>
+<td>接入、路由和转发流量</td>
+</tr>
+<tr>
+<td>VLESS</td>
+<td>代理协议</td>
+<td>描述代理连接和客户端身份</td>
+</tr>
+<tr>
+<td>REALITY</td>
+<td>TLS 变体与安全机制</td>
+<td>保护及伪装代理连接</td>
+</tr>
+<tr>
+<td>X25519</td>
+<td>密钥交换相关密码学算法</td>
+<td>提供公私钥密码学能力</td>
+</tr>
+<tr>
+<td>XTLS Vision</td>
+<td>流控优化</td>
+<td>优化符合条件的流量转发</td>
+</tr>
+<tr>
+<td>Mihomo</td>
+<td>代理核心</td>
+<td>在客户端执行代理规则</td>
+</tr>
+<tr>
+<td>Clash Verge Rev</td>
+<td>GUI 客户端</td>
+<td>提供订阅与代理管理界面</td>
+</tr>
+<tr>
+<td>YAML</td>
+<td>数据序列化格式</td>
+<td>表示客户端配置</td>
+</tr>
+<tr>
+<td>Caddy</td>
+<td>Web 服务器</td>
+<td>发布订阅文件</td>
+</tr>
+<tr>
+<td>HTTP</td>
+<td>应用层协议</td>
+<td>下载 YAML</td>
+</tr>
+<tr>
+<td>TLS</td>
+<td>安全传输协议</td>
+<td>保护 HTTPS 通信</td>
+</tr>
+<tr>
+<td>ACME</td>
+<td>证书管理协议</td>
+<td>自动申请和续期证书</td>
+</tr>
+<tr>
+<td>Let’s Encrypt</td>
+<td>证书颁发机构</td>
+<td>签发受信任的 TLS 证书</td>
+</tr>
+<tr>
+<td>DNS</td>
+<td>域名解析系统</td>
+<td>把域名映射为 IP</td>
+</tr>
+<tr>
+<td>iptables &#x2F; nftables</td>
+<td>包过滤管理工具</td>
+<td>管理网络访问规则</td>
+</tr>
+<tr>
+<td>UFW</td>
+<td>防火墙管理工具</td>
+<td>简化 Linux 防火墙配置</td>
+</tr>
+</tbody></table>
+<p>有两套 TLS 得分开看：订阅那条走的是 Caddy 管的普通证书，Xray 的 REALITY 用另一套认证机制，两边各走各的，连证书都不共享。</p>
+<h2 id="十七、最终的系统架构"><a href="#十七、最终的系统架构" class="headerlink" title="十七、最终的系统架构"></a>十七、最终的系统架构</h2><p>拼在一起，就是下面这张图。</p>
+<div class="mermaid-wrap"><pre class="mermaid-src" data-config="{}" hidden>
+    %%{init: {&quot;flowchart&quot;: {&quot;rankSpacing&quot;: 34, &quot;nodeSpacing&quot;: 26, &quot;padding&quot;: 8, &quot;wrappingWidth&quot;: 380}}}%%
+flowchart TB
+    U[用户设备]
+    U --&gt; CG[Clash GUI]
+    U --&gt; BR[&quot;Browser &#x2F; App&quot;]
+
+    subgraph VPS[&quot;BandwagonHost VPS · Ubuntu Linux&quot;]
+        CA[&quot;Caddy · TCP 8443&quot;]
+        XR[&quot;Xray · TCP 443&quot;]
+        SUB[subscription.yaml]
+        FW[freedom 出站]
+        CA --&gt; SUB
+        XR --&gt; FW
+    end
+
+    CG --&gt;|&quot;HTTPS GET&quot;| CA
+    BR --&gt;|&quot;VLESS + REALITY&quot;| XR
+    FW --&gt;|&quot;出站&quot;| NET[Internet Websites]
+  </pre></div>
+
+<h2 id="最后"><a href="#最后" class="headerlink" title="最后"></a>最后</h2><p>这一圈折腾下来，代理这件事没那么玄。它接下“你要连谁”，在另一台机器上替你连上，再把两边数据来回搬。剩下的 VLESS、REALITY、Vision，都是在这件事上叠的花样——一个负责表达请求和认人，一个负责让握手看着像真站，一个负责少绕几道弯。</p>
+<p>比这更值钱的是那个排查顺序。以前我一看到 <code>curl</code> 报错就想改配置、重装系统，现在老老实实从进程、端口、连通、握手一路往上走，几分钟就能知道问题压在哪一层。</p>
+<p>还有一点挺反直觉：两边能不能对上话，比配置文件写得漂不漂亮重要得多。YAML 解析得再完美，TCP 也连上了，REALITY 那一步照样能把你卡住。协议实现迭代得快，谁也不保证互通。</p>
+<p>至于把订阅和代理分开放，让 Caddy 只管发文件、Xray 只管跑流量——当时只是图省事，后来每次出问题都省了我不少时间。一条路挂了，另一条还亮着，故障范围一下就缩得很小。</p>
+<p>这台 VPS 本身没什么稀奇，几十美元一年。真正带着走的是这套认知——以后再遇到“能连上但访问不了”“服务在跑但端口没人听”这种场面，你知道该从哪儿下手。</p>
+<hr>
+<h2 id="参考资料"><a href="#参考资料" class="headerlink" title="参考资料"></a>参考资料</h2><ol>
+<li><a target="_blank" rel="noopener" href="https://github.com/XTLS/Xray-core">Xray-core 官方源码</a></li>
+<li><a target="_blank" rel="noopener" href="https://xtls.github.io/en/config/inbounds/vless.html">Project X：VLESS 协议文档</a></li>
+<li><a target="_blank" rel="noopener" href="https://xtls.github.io/en/config/transports/reality.html">Project X：REALITY 传输配置</a></li>
+<li><a target="_blank" rel="noopener" href="https://github.com/XTLS/REALITY">XTLS&#x2F;REALITY 官方实现与示例</a></li>
+<li><a target="_blank" rel="noopener" href="https://wiki.metacubex.one/en/config/proxies/vless/">Mihomo：VLESS 配置文档</a></li>
+<li><a target="_blank" rel="noopener" href="https://wiki.metacubex.one/en/config/proxies/tls/">Mihomo：TLS 与 REALITY 兼容性说明</a></li>
+<li><a target="_blank" rel="noopener" href="https://caddyserver.com/docs/automatic-https">Caddy：Automatic HTTPS</a></li>
+<li><a target="_blank" rel="noopener" href="https://caddyserver.com/docs/caddyfile/directives/file_server">Caddy：静态文件服务</a></li>
+<li><a target="_blank" rel="noopener" href="https://github.com/clash-verge-rev/clash-verge-rev">Clash Verge Rev</a></li>
+<li><a target="_blank" rel="noopener" href="https://bandwagonhost.com/">BandwagonHost 官方网站</a></li>
+</ol>
+<p><em>环境记录：2026 年 11 月 13 日。文中的密钥、UUID、域名和示例 IP 都是占位符，配置细节与兼容性请以你实际装的版本为准。</em></p>
+</article><div class="post-copyright"><div class="post-copyright__author"><span class="post-copyright-meta"><i class="fas fa-circle-user fa-fw"></i>文章作者: </span><span class="post-copyright-info"><a href="http://tangquanwei.github.io">Quanwei</a></span></div><div class="post-copyright__type"><span class="post-copyright-meta"><i class="fas fa-square-arrow-up-right fa-fw"></i>文章链接: </span><span class="post-copyright-info"><a href="http://tangquanwei.github.io/2026/11/13/%E4%BB%8E%E9%9B%B6%E6%90%AD%E5%BB%BA%E4%B8%AA%E4%BA%BA%E4%BB%A3%E7%90%86%E6%9C%8D%E5%8A%A1%E5%99%A8/">http://tangquanwei.github.io/2026/11/13/%E4%BB%8E%E9%9B%B6%E6%90%AD%E5%BB%BA%E4%B8%AA%E4%BA%BA%E4%BB%A3%E7%90%86%E6%9C%8D%E5%8A%A1%E5%99%A8/</a></span></div><div class="post-copyright__notice"><span class="post-copyright-meta"><i class="fas fa-circle-exclamation fa-fw"></i>版权声明: </span><span class="post-copyright-info">本博客所有文章除特别声明外，均采用 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank">CC BY-NC-SA 4.0</a> 许可协议。转载请注明来源 <a href="http://tangquanwei.github.io" target="_blank">QUANWEI</a>！</span></div></div><div class="tag_share"><div class="post-meta__tag-list"><a class="post-meta__tags" href="/tags/Clash/">Clash</a><a class="post-meta__tags" href="/tags/%E7%BD%91%E7%BB%9C/">网络</a><a class="post-meta__tags" href="/tags/Xray/">Xray</a><a class="post-meta__tags" href="/tags/VLESS/">VLESS</a><a class="post-meta__tags" href="/tags/REALITY/">REALITY</a><a class="post-meta__tags" href="/tags/Caddy/">Caddy</a><a class="post-meta__tags" href="/tags/Ubuntu/">Ubuntu</a></div><div class="post-share"><div class="social-share" data-image="/2026/11/13/%E4%BB%8E%E9%9B%B6%E6%90%AD%E5%BB%BA%E4%B8%AA%E4%BA%BA%E4%BB%A3%E7%90%86%E6%9C%8D%E5%8A%A1%E5%99%A8/2026-11-13T06:30:54.696Z.png" data-sites="facebook,x,wechat,weibo,qq"></div><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/butterfly-extsrc/sharejs/dist/css/share.min.css" media="print" onload="this.media='all'"><script src="https://cdn.jsdelivr.net/npm/butterfly-extsrc/sharejs/dist/js/social-share.min.js" defer></script></div></div><nav class="pagination-post" id="pagination"><a class="pagination-related full-width" href="/2026/11/10/OneDrive-rclone-%E7%A7%91%E7%A0%94%E6%9C%8D%E5%8A%A1%E5%99%A8%E5%A4%87%E4%BB%BD/" title="使用 OneDrive + rclone 构建科研服务器自动备份系统"><div class="cover" style="background: var(--default-bg-color)"></div><div class="info text-right"><div class="info-1"><div class="info-item-1">下一篇</div><div class="info-item-2">使用 OneDrive + rclone 构建科研服务器自动备份系统</div></div><div class="info-2"><div class="info-item-1">使用 OneDrive + rclone 构建科研服务器自动备份系统：从安装、OAuth 授权到定时备份与数据恢复 一篇面向科研人员的 Linux 云端备份实践教程，完整记录如何在没有图形界面的远程服务器上配置 OneDrive，以及如何处理 OAuth 授权失败、端口冲突等常见问题。 环境： Linux 远程科研服务器 + macOS 本地电脑 + Microsoft OneDrive Personal工具： rclone、SSH、Bash、Cron实践日期： 2026 年 11 月 10 日  1. 背景：为什么需要科研结果自动备份？科研工作中，我们经常在 GPU 服务器上运行大量实验，比如：  ASR 模型训练与评测； 大语言模型微调； Video RAG 检索与问答； 多模态模型推理； 消融实验与超参数搜索。  这些实验往往产生大量文件： 1234567891011121314/workspace/experiments/├── asr/│   ├── exp_001/│   │   ├── config.yaml│   │   ├── metrics.json│   │...</div></div></div></a></nav><div class="relatedPosts"><div class="headline"><i class="fas fa-thumbs-up fa-fw"></i><span>相关推荐</span></div><div class="relatedPosts-list"><a class="pagination-related" href="/2026/05/30/Clash%E5%B7%A5%E4%BD%9C%E5%8E%9F%E7%90%86/" title="Clash 的运行原理（1）：从虚拟网卡到 DNS 分流"><img class="cover" src="/2026/05/30/Clash%E5%B7%A5%E4%BD%9C%E5%8E%9F%E7%90%86/clash1.png" alt="cover"><div class="info text-center"><div class="info-1"><div class="info-item-1"><i class="far fa-calendar-alt fa-fw"></i> 2026-05-30</div><div class="info-item-2">Clash 的运行原理（1）：从虚拟网卡到 DNS 分流</div></div><div class="info-2"><div class="info-item-1">Clash 的运行原理：从虚拟网卡到 DNS 分流   摘要Clash 是一个运行在本机或网关上的规则化代理转发引擎。它把应用程序或系统网络栈产生的流量接入本地，再通过 DNS 模块、规则引擎和策略组判断流量应该直连、拒绝，还是通过某个远程代理节点转发出去。 Clash 可以理解为以下几个模块的组合： 123456流量入口 Inbound+ DNS 解析与 fake-ip 映射+ 规则匹配引擎+ 策略组选择器+ 多协议出站 Outbound+ 远程代理服务器或直连出口  它和传统 VPN 的主要区别在于：传统 VPN 通常把整台设备的 IP 流量放进一个加密隧道，而 Clash 更强调按规则分流。同一台设备上，国内网站可以直连，海外网站可以走代理，广告域名可以拒绝，公司内网可以走 WireGuard，游戏 UDP 可以走 Hysteria 或 TUIC。Clash 的价值是把复杂网络流量按域名、IP、端口、进程、地理位置和协议特征进行精细路由。  1. 先区分几个概念：VPN、代理、Clash日常语境里，很多人会把 Clash、Trojan、Shadowsocks、VLESS 统...</div></div></div></a><a class="pagination-related" href="/2026/10/26/Tailscale%E4%B8%8EClash%E5%85%B1%E5%AD%98-IPv6%E7%BB%95%E8%BF%87%E4%BB%A3%E7%90%86%E6%8E%92%E6%9F%A5%E4%B8%8E%E4%BF%AE%E5%A4%8D/" title="开启 Tailscale 后，Clash 出口为什么变成中国？一次 IPv6 绕过代理的排查与修复"><div class="cover" style="background: var(--default-bg-color)"></div><div class="info text-center"><div class="info-1"><div class="info-item-1"><i class="far fa-calendar-alt fa-fw"></i> 2026-10-26</div><div class="info-item-2">开启 Tailscale 后，Clash 出口为什么变成中国？一次 IPv6 绕过代理的排查与修复</div></div><div class="info-2"><div class="info-item-1">开启 Tailscale 后，Clash 明明选中了海外节点，查 IP 网站却显示中国。第一反应是：两个软件都创建虚拟网卡，是不是互相冲突了？ 这次排查发现，海外代理节点仍然正常，IPv4 经过 Clash，公网 IPv6 却绕过了 Clash，直接从本地宽带出站。支持 IPv6 的网站可能显示国内地址，仅支持 IPv4 的网站则仍然显示海外地址。 修复方法是为 Clash TUN 补上 IPv6 地址，让 Mihomo 自动建立 IPv6 接管路由，同时排除 Tailscale 的内网网段。修复后，两者可以继续同时使用。   1. 现象与运行环境本次环境是 macOS，使用 Clash Verge Rev，内核为 Mihomo v1.19.32，Tailscale 版本为 1.102.4。 当时的设置如下：    项目 状态    Clash TUN 模式 开启   Clash 系统代理 关闭   Clash 分流模式 Rule   Clash 顶层 ipv6 true   Clash TUN auto-route true   Tailscale 已连接   Tailscal...</div></div></div></a><a class="pagination-related" href="/2026/05/30/Clash%E5%B7%A5%E4%BD%9C%E5%8E%9F%E7%90%86-%E5%AE%9E%E4%BE%8B%E5%92%8C%E5%8D%8F%E8%AE%AE/" title="Clash 的运行原理（2）：实例和各种代理协议"><img class="cover" src="/2026/05/30/Clash%E5%B7%A5%E4%BD%9C%E5%8E%9F%E7%90%86-%E5%AE%9E%E4%BE%8B%E5%92%8C%E5%8D%8F%E8%AE%AE/clash2.png" alt="cover"><div class="info text-center"><div class="info-1"><div class="info-item-1"><i class="far fa-calendar-alt fa-fw"></i> 2026-05-30</div><div class="info-item-2">Clash 的运行原理（2）：实例和各种代理协议</div></div><div class="info-2"><div class="info-item-1"> 1. 一次 HTTPS 请求在 Clash 中的完整生命周期以访问 https://www.google.com 为例。 第一步：应用发起 DNS 查询浏览器要访问： 1www.google.com  它先请求 DNS 解析。 第二步：Clash DNS 返回 fake-ip如果开启 fake-ip，Clash 可能返回： 1www.google.com → 198.18.0.23  同时 Clash 记录映射： 1198.18.0.23 → www.google.com  第三步：浏览器连接 fake-ip浏览器以为 198.18.0.23 就是目标地址，于是建立 TCP 连接。 第四步：连接进入 Clash由于系统代理、TUN 或透明代理规则，这条连接进入 Clash。Clash 查映射表，知道： 1198.18.0.23 实际对应 www.google.com  第五步：规则匹配Clash 检查规则： 1- DOMAIN-SUFFIX,google.com,PROXY  命中后，决定走 PROXY 策略组。 第六步：策略组选择节点假设当前 PROXY 选择的是 troja...</div></div></div></a><a class="pagination-related" href="/2026/10/26/Tailscale-Clash-Coexistence-SOP/" title="Tailscale 与 Clash 共存排查 SOP"><div class="cover" style="background: var(--default-bg-color)"></div><div class="info text-center"><div class="info-1"><div class="info-item-1"><i class="far fa-calendar-alt fa-fw"></i> 2026-10-26</div><div class="info-item-2">Tailscale 与 Clash 共存排查 SOP</div></div><div class="info-2"><div class="info-item-1">同一台 Mac 同时运行 Tailscale 和 Clash 后，启智平台打不开了。恢复启智访问后，另一个问题又出现了：Tailscale 设备能 ping 通，浏览器却打不开它的服务首页。 两次故障发生在不同环节。启智请求最初卡在 DNS；Tailscale 服务则是直接访问返回 HTTP 200，经过本地 Clash 代理返回 502。最后的配置是：Tailscale 保留设备互联，关闭 DNS 和接受子网路由；Clash 继续按规则分流，同时在 TUN 和系统代理两处绕过 Tailscale 目标。 下面先复盘证据，再给出可以直接复用的排查 SOP。设备地址统一替换为示例 100.101.102.103，代理端口以本次环境的 7897 为例。   1. 先明确要保留的网络行为这次需求很具体：通过 Tailscale IP 访问一台设备上的服务，其余日常访问继续由 Clash 按现有规则处理。既不需要用设备名访问，也不需要借助远端设备访问它背后的局域网。    功能 负责什么 本次选择    Tailscale 设备互联 通过虚拟 IP 连接已加入 tailnet 的设备 保...</div></div></div></a><a class="pagination-related" href="/2026/10/26/Tailscale%E8%83%BD%E5%81%9A%E4%BB%80%E4%B9%88-%E4%BB%8EWireGuard%E5%88%B0NAT%E7%A9%BF%E9%80%8F%E7%9A%84%E8%BF%90%E8%A1%8C%E5%8E%9F%E7%90%86/" title="Tailscale 能做什么？从 WireGuard、NAT 穿透到中继的运行原理"><div class="cover" style="background: var(--default-bg-color)"></div><div class="info text-center"><div class="info-1"><div class="info-item-1"><i class="far fa-calendar-alt fa-fw"></i> 2026-10-26</div><div class="info-item-2">Tailscale 能做什么？从 WireGuard、NAT 穿透到中继的运行原理</div></div><div class="info-2"><div class="info-item-1">家里的电脑、云服务器和随身携带的笔记本，通常位于不同网络。想从外面连接家中电脑，往往要处理公网 IP、端口映射、动态 DNS 和防火墙；如果遇上运营商级 NAT，连端口映射都未必可行。 Tailscale 的作用，就是让这些设备加入一张受身份和访问策略管理的虚拟内网。设备可以通过相对稳定的虚拟 IP 或设备名互相访问，底层则尽量建立点对点加密连接，无法直连时使用中继。 它主要解决“自己的设备如何互联”，默认不会把所有公网访问都改成从远端出站。 理解这一点，也就容易区分 Tailscale、普通代理和出口节点的用途。   1. Tailscale 能解决哪些问题假设有四台设备： 1234MacBook：随身使用，在家、学校和咖啡店之间切换Linux 服务器：运行开发环境和模型服务家用电脑：保存文件，偶尔需要远程桌面手机：在移动网络下访问内部服务  它们加入同一个 Tailscale 网络后，就可以在策略允许的范围内，通过虚拟网络通信。这张网络称为 tailnet。    场景 具体用法    远程开发 SSH 连接服务器，使用 VS Code Remote SSH   访问开发服务...</div></div></div></a><a class="pagination-related" href="/2023/05/22/%E7%BD%91%E7%BB%9C%E7%BC%96%E7%A8%8B%E6%A8%A1%E5%9E%8B/" title="网络编程模型"><img class="cover" src="/2023/05/22/%E7%BD%91%E7%BB%9C%E7%BC%96%E7%A8%8B%E6%A8%A1%E5%9E%8B/2023-05-22-22-34-09.png" alt="cover"><div class="info text-center"><div class="info-1"><div class="info-item-1"><i class="far fa-calendar-alt fa-fw"></i> 2023-05-22</div><div class="info-item-2">网络编程模型</div></div><div class="info-2"><div class="info-item-1">网络编程模型网络编程模型的核心： 服务器如何管理连接  服务器如何处理请求   以上两个设计点最终都和操作系统的 I&#x2F;O 模型及进程模型相关 I/O模型：阻塞 、非阻塞、同步 、异步   进程模型：单进程、 多进程、多线程  PPC (Process per Connection)  父进程接受连接（图中accept） 父进程“fork”子进程（图中fork） 子进程处理连接的读写请求（图中子进程read、业务处理、write） 子进程关闭连接（图中子进程中的close）  PPC 模式实现简单，比较适合服务器的连接数没那么多的情况(eg. pgsql) 而互联网兴起后，服务器的并发和访问量从几十剧增到成千上万，这种模式的弊端就凸显出来了，主要体现在如下几个方面:    fork代价高：站在操作系统的角度，创建一个进程的代价是很高的，需要分配很多内核资源，需要将内存映像从父进程复制到子进程。 父子进程通信复杂：父进程“fork”子进程时，文件描述符可以通过内存映像复制从父进程传到子进程，但“fork”完成后，父子进程通信就比较麻烦了，需要采用IPC(Interproce...</div></div></div></a></div></div></div><div class="aside-content" id="aside-content"><div class="card-widget card-info text-center"><div class="avatar-img"><img src="/images/maomi.png" onerror="this.onerror=null;this.src='/img/friend_404.gif'" alt="avatar"/></div><div class="author-info-name">Quanwei</div><div class="author-info-description">幸得识卿桃花面，从此阡陌多暖春 </div><div class="site-data"><a href="/archives/"><div class="headline">文章</div><div class="length-num">104</div></a><a href="/tags/"><div class="headline">标签</div><div class="length-num">71</div></a><a href="/categories/"><div class="headline">分类</div><div class="length-num">0</div></a></div><a id="card-info-btn" target="_blank" rel="noopener" href="https://github.com/tangquanwei"><i class="fab fa-github"></i><span>Follow Quanwei</span></a><div class="card-info-social-icons"><a class="social-icon" href="https://github.com/tangquanwei" target="_blank" title="fab fa-github"><i class="GitHub"></i></a><a class="social-icon" href="https://gitee.com/quanw20" target="_blank" title="fab fa-git"><i class="Gitee"></i></a><a class="social-icon" href="mailto:1076451802@qq.com" target="_blank" title="fa fa-envelope"><i class="E-Mail"></i></a></div></div><div class="card-widget card-announcement"><div class="item-headline"><i class="fas fa-bullhorn fa-shake"></i><span>公告</span></div><div class="announcement_content">Quanwei's Blog</div></div><div class="sticky_layout"><div class="card-widget" id="card-toc"><div class="item-headline"><i class="fas fa-stream"></i><span>目录</span><span class="toc-percentage"></span></div><div class="toc-content"><ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%89%8D%E8%A8%80"><span class="toc-number">1.</span> <span class="toc-text">前言</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B8%80%E3%80%81%E9%83%A8%E7%BD%B2%E7%8E%AF%E5%A2%83%E4%B8%8E%E7%9B%AE%E6%A0%87"><span class="toc-number">2.</span> <span class="toc-text">一、部署环境与目标</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#1-1-%E6%9C%8D%E5%8A%A1%E5%99%A8%E7%8E%AF%E5%A2%83"><span class="toc-number">2.1.</span> <span class="toc-text">1.1 服务器环境</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#1-2-%E7%9B%AE%E6%A0%87%E6%9E%B6%E6%9E%84"><span class="toc-number">2.2.</span> <span class="toc-text">1.2 目标架构</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%BA%8C%E3%80%81%E4%BB%8E%E6%B5%8F%E8%A7%88%E5%99%A8%E5%88%B0-Google%EF%BC%9A%E4%B8%80%E6%AC%A1%E8%AF%B7%E6%B1%82%E7%9A%84%E5%AE%8C%E6%95%B4%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F"><span class="toc-number">3.</span> <span class="toc-text">二、从浏览器到 Google：一次请求的完整生命周期</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#2-1-%E4%B8%8D%E4%BD%BF%E7%94%A8%E4%BB%A3%E7%90%86"><span class="toc-number">3.1.</span> <span class="toc-text">2.1 不使用代理</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#2-2-%E4%BD%BF%E7%94%A8-Xray-%E4%BB%A3%E7%90%86"><span class="toc-number">3.2.</span> <span class="toc-text">2.2 使用 Xray 代理</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B8%89%E3%80%81Xray-%E7%A9%B6%E7%AB%9F%E6%98%AF%E4%BB%80%E4%B9%88%EF%BC%9F"><span class="toc-number">4.</span> <span class="toc-text">三、Xray 究竟是什么？</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#3-1-%E4%B8%89%E4%B8%AA%E5%90%8D%E5%AD%97%EF%BC%8C%E4%B8%89%E6%A0%B7%E4%B8%9C%E8%A5%BF"><span class="toc-number">4.1.</span> <span class="toc-text">3.1 三个名字，三样东西</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#3-2-Xray-%E4%B8%8E%E4%BC%A0%E7%BB%9F-HTTP-%E4%BB%A3%E7%90%86%E6%9C%89%E4%BB%80%E4%B9%88%E5%8C%BA%E5%88%AB%EF%BC%9F"><span class="toc-number">4.2.</span> <span class="toc-text">3.2 Xray 与传统 HTTP 代理有什么区别？</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%9B%9B%E3%80%81VLESS%EF%BC%9A%E8%BD%BB%E9%87%8F%E4%BB%A3%E7%90%86%E5%8D%8F%E8%AE%AE"><span class="toc-number">5.</span> <span class="toc-text">四、VLESS：轻量代理协议</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#4-1-%E4%B8%BA%E4%BB%80%E4%B9%88%E9%9C%80%E8%A6%81-VLESS%EF%BC%9F"><span class="toc-number">5.1.</span> <span class="toc-text">4.1 为什么需要 VLESS？</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#4-2-VLESS-%E7%9A%84%E6%A0%B8%E5%BF%83%E7%BB%93%E6%9E%84"><span class="toc-number">5.2.</span> <span class="toc-text">4.2 VLESS 的核心结构</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#4-3-UUID-%E6%98%AF%E5%AF%86%E7%A0%81%E5%90%97%EF%BC%9F"><span class="toc-number">5.3.</span> <span class="toc-text">4.3 UUID 是密码吗？</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%BA%94%E3%80%81REALITY%EF%BC%9A%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BB%A3%E7%90%86%E8%BF%9E%E6%8E%A5%E9%9C%80%E8%A6%81%E4%BC%AA%E8%A3%85%EF%BC%9F"><span class="toc-number">6.</span> <span class="toc-text">五、REALITY：为什么代理连接需要伪装？</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#5-1-TLS-%E6%8F%A1%E6%89%8B%E4%B8%BA%E4%BB%80%E4%B9%88%E5%8F%AF%E8%83%BD%E6%9A%B4%E9%9C%B2%E4%BB%A3%E7%90%86%E7%89%B9%E5%BE%81%EF%BC%9F"><span class="toc-number">6.1.</span> <span class="toc-text">5.1 TLS 握手为什么可能暴露代理特征？</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#5-2-REALITY-%E7%9A%84%E8%AE%BE%E8%AE%A1%E6%80%9D%E8%B7%AF"><span class="toc-number">6.2.</span> <span class="toc-text">5.2 REALITY 的设计思路</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#5-3-REALITY-%E7%9A%84%E8%AE%A4%E8%AF%81%E6%9C%BA%E5%88%B6"><span class="toc-number">6.3.</span> <span class="toc-text">5.3 REALITY 的认证机制</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#5-4-%E4%B8%BA%E4%BB%80%E4%B9%88-REALITY-%E4%B8%8D%E4%BF%9D%E8%AF%81%E7%BB%9D%E5%AF%B9%E9%9A%90%E8%94%BD%EF%BC%9F"><span class="toc-number">6.4.</span> <span class="toc-text">5.4 为什么 REALITY 不保证绝对隐蔽？</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%85%AD%E3%80%81XTLS-Vision%EF%BC%9A%E4%BC%98%E5%8C%96%E4%BB%A3%E7%90%86%E4%BC%A0%E8%BE%93%E6%95%88%E7%8E%87"><span class="toc-number">7.</span> <span class="toc-text">六、XTLS Vision：优化代理传输效率</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#6-1-%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%98%E9%9C%80%E8%A6%81-Vision%EF%BC%9F"><span class="toc-number">7.1.</span> <span class="toc-text">6.1 为什么还需要 Vision？</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#6-2-XTLS-Vision-%E7%9A%84%E8%AE%BE%E8%AE%A1"><span class="toc-number">7.2.</span> <span class="toc-text">6.2 XTLS Vision 的设计</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B8%83%E3%80%81%E5%AE%A2%E6%88%B7%E7%AB%AF%EF%BC%9AClash%E3%80%81Mihomo-%E5%92%8C-Clash-Verge-Rev-%E7%9A%84%E5%85%B3%E7%B3%BB"><span class="toc-number">8.</span> <span class="toc-text">七、客户端：Clash、Mihomo 和 Clash Verge Rev 的关系</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#7-1-%E4%B8%89%E4%B8%AA%E5%90%8D%E5%AD%97%E5%88%86%E5%88%AB%E6%98%AF%E4%BB%80%E4%B9%88%EF%BC%9F"><span class="toc-number">8.1.</span> <span class="toc-text">7.1 三个名字分别是什么？</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#7-2-%E7%B3%BB%E7%BB%9F%E4%BB%A3%E7%90%86%E5%92%8C-TUN-%E6%9C%89%E4%BB%80%E4%B9%88%E5%8C%BA%E5%88%AB%EF%BC%9F"><span class="toc-number">8.2.</span> <span class="toc-text">7.2 系统代理和 TUN 有什么区别？</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#7-3-%E6%88%91%E5%8D%A1%E6%9C%80%E4%B9%85%E7%9A%84%E4%B8%80%E4%B8%AA%E5%9D%91%EF%BC%9A%E7%89%88%E6%9C%AC%E5%85%BC%E5%AE%B9%E6%80%A7"><span class="toc-number">8.3.</span> <span class="toc-text">7.3 我卡最久的一个坑：版本兼容性</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%85%AB%E3%80%81%E8%AE%A2%E9%98%85%E9%93%BE%E6%8E%A5%E7%A9%B6%E7%AB%9F%E6%98%AF%E4%BB%80%E4%B9%88%EF%BC%9F"><span class="toc-number">9.</span> <span class="toc-text">八、订阅链接究竟是什么？</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#8-1-%E8%8A%82%E7%82%B9%E9%93%BE%E6%8E%A5%E7%BB%99%E4%B8%80%E4%B8%AA%E8%8A%82%E7%82%B9%EF%BC%8C%E8%AE%A2%E9%98%85%E7%BB%99%E4%B8%80%E6%95%B4%E5%A5%97%E9%85%8D%E7%BD%AE"><span class="toc-number">9.1.</span> <span class="toc-text">8.1 节点链接给一个节点，订阅给一整套配置</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#8-2-YAML-%E7%9A%84%E7%BB%93%E6%9E%84"><span class="toc-number">9.2.</span> <span class="toc-text">8.2 YAML 的结构</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B9%9D%E3%80%81Caddy%EF%BC%9A%E4%B8%BA%E4%BB%80%E4%B9%88%E8%BF%98%E9%9C%80%E8%A6%81%E4%B8%80%E4%B8%AA-Web-%E6%9C%8D%E5%8A%A1%E5%99%A8%EF%BC%9F"><span class="toc-number">10.</span> <span class="toc-text">九、Caddy：为什么还需要一个 Web 服务器？</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#9-1-Caddy-%E4%B8%8D%E8%B4%9F%E8%B4%A3%E5%AE%9E%E9%99%85%E4%BB%A3%E7%90%86%E6%B5%81%E9%87%8F"><span class="toc-number">10.1.</span> <span class="toc-text">9.1 Caddy 不负责实际代理流量</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#9-2-Caddy-%E7%9A%84%E5%B7%A5%E4%BD%9C%E6%B5%81%E7%A8%8B"><span class="toc-number">10.2.</span> <span class="toc-text">9.2 Caddy 的工作流程</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#9-3-%E4%B8%BA%E4%BB%80%E4%B9%88%E9%80%89%E6%8B%A9-8443%EF%BC%9F"><span class="toc-number">10.3.</span> <span class="toc-text">9.3 为什么选择 8443？</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8D%81%E3%80%81HTTPS%E3%80%81TLS%E3%80%81ACME-%E5%92%8C-Let%E2%80%99s-Encrypt-%E7%9A%84%E5%85%B3%E7%B3%BB"><span class="toc-number">11.</span> <span class="toc-text">十、HTTPS、TLS、ACME 和 Let’s Encrypt 的关系</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#10-1-HTTPS-%E7%AD%89%E4%BA%8E%E4%BB%80%E4%B9%88%EF%BC%9F"><span class="toc-number">11.1.</span> <span class="toc-text">10.1 HTTPS 等于什么？</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#10-2-TLS-%E8%AF%81%E4%B9%A6%E4%BB%8E%E5%93%AA%E9%87%8C%E6%9D%A5%EF%BC%9F"><span class="toc-number">11.2.</span> <span class="toc-text">10.2 TLS 证书从哪里来？</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#10-3-ACME-%E6%80%8E%E6%A0%B7%E9%AA%8C%E8%AF%81%E5%9F%9F%E5%90%8D%EF%BC%9F"><span class="toc-number">11.3.</span> <span class="toc-text">10.3 ACME 怎样验证域名？</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#10-4-sslip-io-%E7%9A%84%E4%BD%9C%E7%94%A8"><span class="toc-number">11.4.</span> <span class="toc-text">10.4 sslip.io 的作用</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8D%81%E4%B8%80%E3%80%81Linux-%E5%A6%82%E4%BD%95%E7%AE%A1%E7%90%86%E7%AB%AF%E5%8F%A3%EF%BC%9F"><span class="toc-number">12.</span> <span class="toc-text">十一、Linux 如何管理端口？</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#11-1-%E7%AB%AF%E5%8F%A3%E4%B8%8D%E6%98%AF%E5%9C%A8-VPS-%E9%9D%A2%E6%9D%BF%E4%B8%8A%E2%80%9C%E5%88%9B%E5%BB%BA%E2%80%9D%E7%9A%84"><span class="toc-number">12.1.</span> <span class="toc-text">11.1 端口不是在 VPS 面板上“创建”的</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#11-2-%E7%9B%91%E5%90%AC%E7%AB%AF%E5%8F%A3%E5%92%8C%E9%98%B2%E7%81%AB%E5%A2%99%E6%94%BE%E8%A1%8C%EF%BC%8C%E4%B8%A4%E4%BB%B6%E4%BA%8B"><span class="toc-number">12.2.</span> <span class="toc-text">11.2 监听端口和防火墙放行，两件事</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#11-3-iptables-%E5%92%8C-UFW-%E7%9A%84%E5%85%B3%E7%B3%BB"><span class="toc-number">12.3.</span> <span class="toc-text">11.3 iptables 和 UFW 的关系</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#11-4-%E5%A6%82%E4%BD%95%E5%AE%89%E5%85%A8%E5%9C%B0%E8%AE%BE%E7%BD%AE%E9%98%B2%E7%81%AB%E5%A2%99%EF%BC%9F"><span class="toc-number">12.4.</span> <span class="toc-text">11.4 如何安全地设置防火墙？</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8D%81%E4%BA%8C%E3%80%81%E7%9C%9F%E5%AE%9E%E9%83%A8%E7%BD%B2%E8%BF%87%E7%A8%8B%E5%A4%8D%E7%9B%98"><span class="toc-number">13.</span> <span class="toc-text">十二、真实部署过程复盘</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#12-1-%E4%B9%B0-VPS"><span class="toc-number">13.1.</span> <span class="toc-text">12.1 买 VPS</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#12-2-%E5%AE%89%E8%A3%85-Ubuntu"><span class="toc-number">13.2.</span> <span class="toc-text">12.2 安装 Ubuntu</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#12-3-%E5%AE%89%E8%A3%85-Xray"><span class="toc-number">13.3.</span> <span class="toc-text">12.3 安装 Xray</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#12-4-%E7%94%9F%E6%88%90-REALITY-%E5%AF%86%E9%92%A5"><span class="toc-number">13.4.</span> <span class="toc-text">12.4 生成 REALITY 密钥</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#12-5-%E9%85%8D%E7%BD%AE-Xray-%E6%9C%8D%E5%8A%A1%E7%AB%AF"><span class="toc-number">13.5.</span> <span class="toc-text">12.5 配置 Xray 服务端</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#12-6-%E7%94%9F%E6%88%90-Clash-%E9%85%8D%E7%BD%AE"><span class="toc-number">13.6.</span> <span class="toc-text">12.6 生成 Clash 配置</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#12-7-%E5%AE%89%E8%A3%85-Caddy"><span class="toc-number">13.7.</span> <span class="toc-text">12.7 安装 Caddy</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8D%81%E4%B8%89%E3%80%81%E4%B8%80%E6%AC%A1%E7%9C%9F%E5%AE%9E%E6%95%85%E9%9A%9C%EF%BC%9ACaddy-%E8%B7%91%E5%BE%97%E5%A5%BD%E5%A5%BD%E7%9A%84%EF%BC%8C%E8%AE%A2%E9%98%85%E5%8D%B4%E8%BF%9E%E4%B8%8D%E4%B8%8A"><span class="toc-number">14.</span> <span class="toc-text">十三、一次真实故障：Caddy 跑得好好的，订阅却连不上</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8D%81%E5%9B%9B%E3%80%81%E6%88%91%E7%8E%B0%E5%9C%A8%E7%9A%84%E6%8E%92%E6%9F%A5%E9%A1%BA%E5%BA%8F"><span class="toc-number">15.</span> <span class="toc-text">十四、我现在的排查顺序</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#14-1-%E6%A3%80%E6%9F%A5%E8%BF%9B%E7%A8%8B"><span class="toc-number">15.1.</span> <span class="toc-text">14.1 检查进程</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#14-2-%E6%A3%80%E6%9F%A5%E7%AB%AF%E5%8F%A3"><span class="toc-number">15.2.</span> <span class="toc-text">14.2 检查端口</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#14-3-%E6%A3%80%E6%9F%A5-DNS"><span class="toc-number">15.3.</span> <span class="toc-text">14.3 检查 DNS</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#14-4-%E6%A3%80%E6%9F%A5-HTTPS"><span class="toc-number">15.4.</span> <span class="toc-text">14.4 检查 HTTPS</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#14-5-%E6%A3%80%E6%9F%A5%E6%97%A5%E5%BF%97"><span class="toc-number">15.5.</span> <span class="toc-text">14.5 检查日志</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#14-6-%E6%A3%80%E6%9F%A5%E4%BB%A3%E7%90%86%E5%87%BA%E5%8F%A3"><span class="toc-number">15.6.</span> <span class="toc-text">14.6 检查代理出口</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8D%81%E4%BA%94%E3%80%81%E8%83%BD%E7%94%A8%E4%B9%8B%E5%90%8E%E8%AF%A5%E6%83%B3%E7%9A%84%E4%BA%8B"><span class="toc-number">16.</span> <span class="toc-text">十五、能用之后该想的事</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#15-1-%E4%B8%8D%E8%A6%81%E5%85%AC%E5%BC%80%E8%BF%9E%E6%8E%A5%E5%87%AD%E6%8D%AE"><span class="toc-number">16.1.</span> <span class="toc-text">15.1 不要公开连接凭据</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#15-2-%E6%8C%89%E6%9C%80%E5%B0%8F%E6%9D%83%E9%99%90%E7%AE%A1%E7%90%86%E6%96%87%E4%BB%B6"><span class="toc-number">16.2.</span> <span class="toc-text">15.2 按最小权限管理文件</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#15-3-%E6%8E%A7%E5%88%B6%E6%9A%B4%E9%9C%B2%E7%AB%AF%E5%8F%A3"><span class="toc-number">16.3.</span> <span class="toc-text">15.3 控制暴露端口</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#15-4-%E8%AE%A2%E9%98%85%E6%9C%8D%E5%8A%A1%E4%B8%8D%E6%98%AF%E8%AE%A4%E8%AF%81%E6%9C%8D%E5%8A%A1"><span class="toc-number">16.4.</span> <span class="toc-text">15.4 订阅服务不是认证服务</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#15-5-%E5%81%9A%E5%A5%BD%E5%A4%87%E4%BB%BD%E4%B8%8E%E7%9B%91%E6%8E%A7"><span class="toc-number">16.5.</span> <span class="toc-text">15.5 做好备份与监控</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8D%81%E5%85%AD%E3%80%81%E5%AE%8C%E6%95%B4%E6%8A%80%E6%9C%AF%E6%A0%88%E6%80%BB%E7%BB%93"><span class="toc-number">17.</span> <span class="toc-text">十六、完整技术栈总结</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8D%81%E4%B8%83%E3%80%81%E6%9C%80%E7%BB%88%E7%9A%84%E7%B3%BB%E7%BB%9F%E6%9E%B6%E6%9E%84"><span class="toc-number">18.</span> <span class="toc-text">十七、最终的系统架构</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E6%9C%80%E5%90%8E"><span class="toc-number">19.</span> <span class="toc-text">最后</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8F%82%E8%80%83%E8%B5%84%E6%96%99"><span class="toc-number">20.</span> <span class="toc-text">参考资料</span></a></li></ol></div></div><div class="card-widget card-recent-post"><div class="item-headline"><i class="fas fa-history"></i><span>最新文章</span></div><div class="aside-list"><div class="aside-list-item"><a class="thumbnail" href="/2026/11/13/%E4%BB%8E%E9%9B%B6%E6%90%AD%E5%BB%BA%E4%B8%AA%E4%BA%BA%E4%BB%A3%E7%90%86%E6%9C%8D%E5%8A%A1%E5%99%A8/" title="从零搭建个人代理服务器：Xray、VLESS、REALITY、XTLS Vision 与 Caddy 全链路实践"><img src="/2026/11/13/%E4%BB%8E%E9%9B%B6%E6%90%AD%E5%BB%BA%E4%B8%AA%E4%BA%BA%E4%BB%A3%E7%90%86%E6%9C%8D%E5%8A%A1%E5%99%A8/2026-11-13T06:30:54.696Z.png" onerror="this.onerror=null;this.src='/img/404.jpg'" alt="从零搭建个人代理服务器：Xray、VLESS、REALITY、XTLS Vision 与 Caddy 全链路实践"/></a><div class="content"><a class="title" href="/2026/11/13/%E4%BB%8E%E9%9B%B6%E6%90%AD%E5%BB%BA%E4%B8%AA%E4%BA%BA%E4%BB%A3%E7%90%86%E6%9C%8D%E5%8A%A1%E5%99%A8/" title="从零搭建个人代理服务器：Xray、VLESS、REALITY、XTLS Vision 与 Caddy 全链路实践">从零搭建个人代理服务器：Xray、VLESS、REALITY、XTLS Vision 与 Caddy 全链路实践</a><time datetime="2026-11-13T06:30:00.000Z" title="发表于 2026-11-13 14:30:00">2026-11-13</time></div></div><div class="aside-list-item no-cover"><div class="content"><a class="title" href="/2026/11/10/OneDrive-rclone-%E7%A7%91%E7%A0%94%E6%9C%8D%E5%8A%A1%E5%99%A8%E5%A4%87%E4%BB%BD/" title="使用 OneDrive + rclone 构建科研服务器自动备份系统">使用 OneDrive + rclone 构建科研服务器自动备份系统</a><time datetime="2026-11-10T12:00:00.000Z" title="发表于 2026-11-10 20:00:00">2026-11-10</time></div></div><div class="aside-list-item no-cover"><div class="content"><a class="title" href="/2026/11/07/%E9%9F%B3%E4%B9%90%E9%9F%B3%E8%B4%A8%E9%82%A3%E4%BA%9B%E4%BA%8B/" title="音乐音质那些事：从比特率到全景声">音乐音质那些事：从比特率到全景声</a><time datetime="2026-11-07T07:00:00.000Z" title="发表于 2026-11-07 15:00:00">2026-11-07</time></div></div><div class="aside-list-item no-cover"><div class="content"><a class="title" href="/2026/11/03/%E4%BB%8E%E7%A5%9E%E7%BB%8F%E5%85%83%E5%88%B0Pre-Post-Norm-LayerNorm%E7%9A%84%E5%AE%8C%E6%95%B4%E9%80%BB%E8%BE%91%E9%93%BE/" title="从神经元到 Pre/Post-Norm：LayerNorm 的完整逻辑链">从神经元到 Pre/Post-Norm：LayerNorm 的完整逻辑链</a><time datetime="2026-11-03T08:10:00.000Z" title="发表于 2026-11-03 16:10:00">2026-11-03</time></div></div><div class="aside-list-item no-cover"><div class="content"><a class="title" href="/2026/11/03/LayerNorm-%E8%AF%AD%E9%9F%B3%E7%89%B9%E5%BE%81-BFT-%E8%AF%A5%E5%BD%92%E4%B8%80%E5%8C%96%E5%93%AA%E4%B8%AA%E7%BB%B4%E5%BA%A6/" title="LayerNorm 在语音特征 [B, F, T] 上该归一化哪个维度">LayerNorm 在语音特征 [B, F, T] 上该归一化哪个维度</a><time datetime="2026-11-03T07:00:00.000Z" title="发表于 2026-11-03 15:00:00">2026-11-03</time></div></div></div></div></div></div></main><footer id="footer"><div class="footer-other"><div class="footer-copyright"><span class="copyright">&copy;&nbsp;2002 - 2026 By Quanwei</span></div><div class="footer_custom_text"><a target="_blank" rel="noopener" href="https://beian.miit.gov.cn/#/Integrated/index">蜀ICP备2022026768号-1</a></div></div></footer></div><div id="rightside"><div id="rightside-config-hide"><button id="readmode" type="button" title="阅读模式"><i class="fas fa-book-open"></i></button><button id="darkmode" type="button" title="日间和夜间模式切换"><i class="fas fa-adjust"></i></button><button id="hide-aside-btn" type="button" title="单栏和双栏切换"><i class="fas fa-arrows-alt-h"></i></button></div><div id="rightside-config-show"><button id="rightside-config" type="button" title="设置"><i class="fas fa-cog fa-spin"></i></button><button class="close" id="mobile-toc-button" type="button" title="目录"><i class="fas fa-list-ul"></i></button><button id="go-up" type="button" title="回到顶部"><span class="scroll-percent"></span><i class="fas fa-arrow-up"></i></button></div></div><div><script src="/js/utils.js"></script><script src="/js/main.js"></script><div class="js-pjax"><script>(() => {
+  const parseViewBox = viewBox => {
+    if (!viewBox) return null
+    const parts = viewBox.trim().split(/[\s,]+/).map(n => Number(n))
+    if (parts.length !== 4 || parts.some(n => Number.isNaN(n))) return null
+    return parts
+  }
+
+  const getSvgViewBox = svg => {
+    const attr = parseViewBox(svg.getAttribute('viewBox'))
+    if (attr) return attr
+
+    // Fallback: use bbox to build a viewBox
+    try {
+      const bbox = svg.getBBox()
+      if (bbox && bbox.width && bbox.height) return [bbox.x, bbox.y, bbox.width, bbox.height]
+    } catch (e) {
+      // getBBox may fail on some edge cases; ignore
+    }
+
+    const w = Number(svg.getAttribute('width')) || 0
+    const h = Number(svg.getAttribute('height')) || 0
+    if (w > 0 && h > 0) return [0, 0, w, h]
+    return [0, 0, 100, 100]
+  }
+
+  const setSvgViewBox = (svg, vb) => {
+    svg.setAttribute('viewBox', `${vb[0]} ${vb[1]} ${vb[2]} ${vb[3]}`)
+  }
+
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, v))
+
+  const openSvgInNewTab = ({ source, initViewBox }) => {
+    const getClonedSvg = () => {
+      if (typeof source === 'string') {
+        const template = document.createElement('template')
+        template.innerHTML = source.trim()
+        const svg = template.content.querySelector('svg')
+        return svg ? svg.cloneNode(true) : null
+      }
+      if (source && typeof source.cloneNode === 'function') {
+        return source.cloneNode(true)
+      }
+      return null
+    }
+
+    const clone = getClonedSvg()
+    if (!clone) return
+    if (initViewBox && initViewBox.length === 4) {
+      clone.setAttribute('viewBox', initViewBox.join(' '))
+    }
+    if (!clone.getAttribute('xmlns')) clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+    if (!clone.getAttribute('xmlns:xlink') && clone.outerHTML.includes('xlink:')) {
+      clone.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink')
+    }
+    // inject background to match current theme
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark'
+    const bg = getComputedStyle(document.body).backgroundColor || (isDark ? '#1e1e1e' : '#ffffff')
+    if (!clone.style.background) clone.style.background = bg
+
+    const serializer = new XMLSerializer()
+    const svgSource = serializer.serializeToString(clone)
+    const htmlSource = `<!doctype html><html><head><meta charset="utf-8" />
+      <style>
+        html, body { width: 100%; height: 100%; margin: 0; display: flex; align-items: center; justify-content: center; background: ${bg}; }
+        svg { max-width: 100%; max-height: 100%; height: auto; width: auto; }
+      </style>
+      </head><body>${svgSource}</body></html>`
+    const blob = new Blob([htmlSource], { type: 'text/html;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    window.open(url, '_blank', 'noopener')
+    setTimeout(() => URL.revokeObjectURL(url), 30000)
+  }
+
+  const attachMermaidViewerButton = wrap => {
+    let btn = wrap.querySelector('.mermaid-open-btn')
+    if (!btn) {
+      btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'mermaid-open-btn'
+      wrap.appendChild(btn)
+    }
+
+    btn.innerHTML = '<i class="fa fa-search fa-fw" aria-hidden="true"></i>'
+
+    if (!btn.__mermaidViewerBound) {
+      btn.addEventListener('click', e => {
+        e.preventDefault()
+        e.stopPropagation()
+        const svg = wrap.__mermaidOriginalSvg || wrap.querySelector('svg')
+        if (!svg) return
+        const initViewBox = wrap.__mermaidInitViewBox
+        if (typeof svg === 'string') {
+          openSvgInNewTab({ source: svg, initViewBox })
+          return
+        }
+        openSvgInNewTab({ source: svg, initViewBox })
+      })
+      btn.__mermaidViewerBound = true
+    }
+  }
+
+  // Zoom around a point (px, py) in the SVG viewport (in viewBox coordinates)
+  const zoomAtPoint = (vb, factor, px, py) => {
+    const w = vb[2] * factor
+    const h = vb[3] * factor
+    const nx = px - (px - vb[0]) * factor
+    const ny = py - (py - vb[1]) * factor
+    return [nx, ny, w, h]
+  }
+
+  const initMermaidGestures = wrap => {
+    const svg = wrap.querySelector('svg')
+    if (!svg) return
+
+    // Ensure viewBox exists so gestures always work
+    const initVb = getSvgViewBox(svg)
+    wrap.__mermaidInitViewBox = initVb
+    wrap.__mermaidCurViewBox = initVb.slice()
+    setSvgViewBox(svg, initVb)
+
+    // Avoid binding multiple times on themeChange/pjax
+    if (wrap.__mermaidGestureBound) return
+    wrap.__mermaidGestureBound = true
+
+    // Helper: map client (viewport) coordinate -> viewBox coordinate
+    const clientToViewBox = (clientX, clientY) => {
+      const rect = svg.getBoundingClientRect()
+      const vb = wrap.__mermaidCurViewBox || getSvgViewBox(svg)
+      const x = vb[0] + (clientX - rect.left) * (vb[2] / rect.width)
+      const y = vb[1] + (clientY - rect.top) * (vb[3] / rect.height)
+      return { x, y, rect, vb }
+    }
+
+    const state = {
+      pointers: new Map(),
+      startVb: null,
+      startDist: 0,
+      startCenter: null
+    }
+
+    const clampVb = vb => {
+      const init = wrap.__mermaidInitViewBox || vb
+      const minW = init[2] * 0.1
+      const maxW = init[2] * 10
+      const minH = init[3] * 0.1
+      const maxH = init[3] * 10
+      vb[2] = clamp(vb[2], minW, maxW)
+      vb[3] = clamp(vb[3], minH, maxH)
+      return vb
+    }
+
+    const setCurVb = vb => {
+      vb = clampVb(vb)
+      wrap.__mermaidCurViewBox = vb
+      setSvgViewBox(svg, vb)
+    }
+
+    const onPointerDown = e => {
+      // Allow only primary button for mouse
+      if (e.pointerType === 'mouse' && e.button !== 0) return
+      svg.setPointerCapture(e.pointerId)
+      state.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+
+      if (state.pointers.size === 1) {
+        state.startVb = (wrap.__mermaidCurViewBox || getSvgViewBox(svg)).slice()
+      } else if (state.pointers.size === 2) {
+        const pts = [...state.pointers.values()]
+        const dx = pts[0].x - pts[1].x
+        const dy = pts[0].y - pts[1].y
+        state.startDist = Math.hypot(dx, dy)
+        state.startVb = (wrap.__mermaidCurViewBox || getSvgViewBox(svg)).slice()
+        state.startCenter = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 }
+      }
+    }
+
+    const onPointerMove = e => {
+      if (!state.pointers.has(e.pointerId)) return
+      state.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+
+      // Pan with 1 pointer
+      if (state.pointers.size === 1 && state.startVb) {
+        const p = [...state.pointers.values()][0]
+        const prev = { x: e.clientX - e.movementX, y: e.clientY - e.movementY }
+        // movementX/Y unreliable on touch, compute from stored last position
+        const last = wrap.__mermaidLastSinglePointer || p
+        const dxClient = p.x - last.x
+        const dyClient = p.y - last.y
+        wrap.__mermaidLastSinglePointer = p
+
+        const { rect } = clientToViewBox(p.x, p.y)
+        const vb = (wrap.__mermaidCurViewBox || getSvgViewBox(svg)).slice()
+        const dx = dxClient * (vb[2] / rect.width)
+        const dy = dyClient * (vb[3] / rect.height)
+        setCurVb([vb[0] - dx, vb[1] - dy, vb[2], vb[3]])
+        return
+      }
+
+      // Pinch zoom with 2 pointers
+      if (state.pointers.size === 2 && state.startVb && state.startDist > 0) {
+        const pts = [...state.pointers.values()]
+        const dx = pts[0].x - pts[1].x
+        const dy = pts[0].y - pts[1].y
+        const dist = Math.hypot(dx, dy)
+        if (!dist) return
+        const factor = state.startDist / dist // dist bigger => zoom in (viewBox smaller)
+
+        const cx = (pts[0].x + pts[1].x) / 2
+        const cy = (pts[0].y + pts[1].y) / 2
+        const centerClient = { x: cx, y: cy }
+
+        const pxy = clientToViewBox(centerClient.x, centerClient.y)
+        const cpx = pxy.x
+        const cpy = pxy.y
+
+        const vb = zoomAtPoint(state.startVb, factor, cpx, cpy)
+        setCurVb(vb)
+      }
+    }
+
+    const onPointerUpOrCancel = e => {
+      state.pointers.delete(e.pointerId)
+      if (state.pointers.size === 0) {
+        state.startVb = null
+        state.startDist = 0
+        state.startCenter = null
+        wrap.__mermaidLastSinglePointer = null
+      } else if (state.pointers.size === 1) {
+        // reset single pointer baseline to avoid jump
+        wrap.__mermaidLastSinglePointer = [...state.pointers.values()][0]
+      }
+    }
+
+    // Wheel zoom (mouse/trackpad)
+    const onWheel = e => {
+      // ctrlKey on mac trackpad pinch; we treat both as zoom
+      e.preventDefault()
+      const delta = e.deltaY
+      const zoomFactor = delta > 0 ? 1.1 : 0.9
+      const { x, y } = clientToViewBox(e.clientX, e.clientY)
+      const vb = (wrap.__mermaidCurViewBox || getSvgViewBox(svg)).slice()
+      setCurVb(zoomAtPoint(vb, zoomFactor, x, y))
+    }
+
+    const onDblClick = () => {
+      const init = wrap.__mermaidInitViewBox
+      if (!init) return
+      wrap.__mermaidCurViewBox = init.slice()
+      setSvgViewBox(svg, init)
+    }
+
+    svg.addEventListener('pointerdown', onPointerDown)
+    svg.addEventListener('pointermove', onPointerMove)
+    svg.addEventListener('pointerup', onPointerUpOrCancel)
+    svg.addEventListener('pointercancel', onPointerUpOrCancel)
+    svg.addEventListener('wheel', onWheel, { passive: false })
+    svg.addEventListener('dblclick', onDblClick)
+  }
+
+  const runMermaid = ele => {
+    window.loadMermaid = true
+    const theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'neutral'
+
+    ele.forEach((item, index) => {
+      const mermaidSrc = item.firstElementChild
+
+      // Clear old render (themeChange/pjax will rerun)
+      const oldSvg = item.querySelector('svg')
+      if (oldSvg) oldSvg.remove()
+      item.__mermaidGestureBound = false
+
+      const config = mermaidSrc.dataset.config ? JSON.parse(mermaidSrc.dataset.config) : {}
+      if (!config.theme) {
+        config.theme = theme
+      }
+      const mermaidThemeConfig = `%%{init: ${JSON.stringify(config)}}%%\n`
+      const mermaidID = `mermaid-${index}`
+      const mermaidDefinition = mermaidThemeConfig + mermaidSrc.textContent
+
+      const renderFn = mermaid.render(mermaidID, mermaidDefinition)
+      const renderMermaid = svg => {
+        mermaidSrc.insertAdjacentHTML('afterend', svg)
+        if (false) initMermaidGestures(item)
+        item.__mermaidOriginalSvg = svg
+        if (true) attachMermaidViewerButton(item)
+      }
+
+
+      // mermaid v9 and v10 compatibility
+      typeof renderFn === 'string' ? renderMermaid(renderFn) : renderFn.then(({ svg }) => renderMermaid(svg))
+    })
+  }
+
+  const codeToMermaid = () => {
+    const codeMermaidEle = document.querySelectorAll('pre > code.mermaid')
+    if (codeMermaidEle.length === 0) return
+
+    codeMermaidEle.forEach(ele => {
+      const preEle = document.createElement('pre')
+      preEle.className = 'mermaid-src'
+      preEle.hidden = true
+      preEle.textContent = ele.textContent
+      const newEle = document.createElement('div')
+      newEle.className = 'mermaid-wrap'
+      newEle.appendChild(preEle)
+      ele.parentNode.replaceWith(newEle)
+    })
+  }
+
+  const loadMermaid = () => {
+    if (false) codeToMermaid()
+    const $mermaid = document.querySelectorAll('#article-container .mermaid-wrap')
+    if ($mermaid.length === 0) return
+
+    const runMermaidFn = () => runMermaid($mermaid)
+    btf.addGlobalFn('themeChange', runMermaidFn, 'mermaid')
+    window.loadMermaid ? runMermaidFn() : btf.getScript('https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js').then(runMermaidFn)
+  }
+
+  btf.addGlobalFn('encrypt', loadMermaid, 'mermaid')
+  window.pjax ? loadMermaid() : document.addEventListener('DOMContentLoaded', loadMermaid)
+})()</script></div><canvas class="fireworks" mobile="false"></canvas><script src="https://cdn.jsdelivr.net/npm/butterfly-extsrc/dist/fireworks.min.js"></script><script id="click-heart" src="https://cdn.jsdelivr.net/npm/butterfly-extsrc/dist/click-heart.min.js" async="async" mobile="false"></script><script async data-pjax src="//busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script></div></body></html>
